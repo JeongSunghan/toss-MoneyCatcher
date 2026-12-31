@@ -1,0 +1,21 @@
+name: Game browser tests
+on:
+  pull_request:
+    paths:
+      - "**.js"
+      - "index.html"
+      - "style.css"
+      - "tests/**"
+      - ".github/workflows/game-test.yml"
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install playwright==1.55.0
+      - run: python3 tests/browser.py

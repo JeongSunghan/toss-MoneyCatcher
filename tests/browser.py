@@ -1,0 +1,160 @@
+"""Run from the project root with Python, Playwright and Chromium installed."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+def play(browser, url, mobile=False, blocked=False):
+    page = browser.new_page(
+        viewport={"width": 375, "height": 667} if mobile else {"width": 1280, "height": 720},
+        has_touch=mobile, is_mobile=mobile, device_scale_factor=2 if mobile else 1,
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.on("request", lambda r: errors.append(r.url) if ".mp3" in r.url else None)
+    if blocked:
+        page.add_init_script("""Object.defineProperty(window, 'localStorage', {
+            get() { throw new Error('Storage disabled'); }
+        })""")
+    else:
+        page.add_init_script("""if (!localStorage.getItem('mc.visits')) {
+            localStorage.setItem('mc.stats','{"itemsCollected":null,"recentGames":[null]}');
+            localStorage.setItem('mc.highscore','NaN');
+        }""")
+
+    page.goto(url)
+    page.set_default_timeout(7000)
+    page.click("#btn-start-prologue")
+    page.click("#btn-tutorial")
+    page.click("#btn-tutorial-next")
+    page.click("#btn-close-tutorial")
+    page.click("#btn-start")
+    if mobile:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        assert page.evaluate("Game.isCountdownActive()")
+    page.wait_for_function("!Game.paused()")
+    assert page.evaluate("Game.elapsedMs() < 500 && Game.ItemSystem.spawned === 0")
+    box = page.locator("#game").bounding_box()
+    assert box["y"] + box["height"] <= page.viewport_size["height"] + 1
+    if mobile:
+        # Isolate browser gesture timing from random drops and the timed buff below.
+        page.evaluate("Game.ItemSystem.nextSpawnAt = Infinity")
+        page.touchscreen.tap(box["x"] + 15, box["y"] + box["height"] / 2)
+        assert page.evaluate("Game.AgentSystem.agent.x === 38 && Game.InputSystem.pointerId === null")
+    else:
+        page.keyboard.down("ArrowLeft")
+        page.wait_for_function("Game.AgentSystem.agent.x < 120")
+        page.keyboard.up("ArrowLeft")
+    if mobile:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        assert page.evaluate("!Game.paused()")
+        before = page.evaluate("Game.elapsedMs()")
+        page.set_viewport_size({"width": 375, "height": 650})
+        # Swipe outside the canvas, where only the page scroll lock applies.
+        session = page.context.new_cdp_session(page)
+        for kind, y in [("touchStart", 360), ("touchMove", 260), ("touchEnd", None)]:
+            session.send("Input.dispatchTouchEvent", {
+                "type": kind, "touchPoints": [{"x": 6, "y": y}] if y else []
+            })
+        session.detach()
+        page.wait_for_function("t => Game.elapsedMs() > t", arg=before)
+        assert page.evaluate("""() => !Game.paused() && window.scrollY === 0 &&
+            getComputedStyle(document.documentElement).touchAction === 'none' &&
+            getComputedStyle(document.body).overflowY === 'hidden'""")
+        print("Mobile swipe and resize passed at", page.evaluate("Game.elapsedMs()"), "ms")
+    page.evaluate("""() => {
+        Game.ItemSystem.drops.push({x: Game.AgentSystem.agent.x, y: 460, vy: 0, r: 18,
+                                    alive: true, type: 'cash100'});
+    }""")
+    # Verify the normal catch before starting the buff. A 50,000 won catch
+    # would level up and trigger a random debuff before the result assertion.
+    page.wait_for_function("Game.ComboSystem.comboCount === 1")
+    page.evaluate("Game.ItemSystem.nextSpawnAt = Game.elapsedMs() + 400")
+    page.evaluate("""() => {
+        Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
+        Game.DebuffSystem.activeDebuffs.push({
+            type: Game.DEBUFFS.MEETING_CALL, startTime: Game.elapsedMs(), duration: 3000
+        });
+    }""")
+    page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem && d.type === 'cash50000')")
+    assert page.evaluate("Game.ItemSystem.calculateScore('cash100', 1, false) === 50000")
+    if mobile:
+        page.evaluate("""() => {
+            window.tapEvents = [];
+            for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+                document.addEventListener(type, e => window.tapEvents.push([e.type, e.target.id]), true);
+            }
+        }""")
+        page.tap("#btn-pause")
+        print("Pause tap events", page.evaluate("window.tapEvents"))
+    else:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+    page.wait_for_selector("#overlay", timeout=1500)
+    assert page.evaluate("Game.paused() && !Game.gameOver() && Game.BuffSystem.stockBoomActive")
+    assert page.evaluate("!document.documentElement.classList.contains('touch-play')")
+    paused_at = page.evaluate("Game.elapsedMs()")
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    assert paused_at <= page.evaluate("Game.elapsedMs()") < paused_at + 500
+    assert page.evaluate("Game.BuffSystem.stockBoomActive")
+    assert page.evaluate("Game.DebuffSystem.activeDebuffs.length === 1")
+    page.evaluate("""() => {
+        Game.ItemSystem.drops = Array.from({length: 6}, () => ({
+            x: 180, y: 600, vy: 0, r: 18, alive: true, type: 'cash10'
+        }));
+    }""")
+    page.wait_for_selector("#ov-stats")
+    assert page.evaluate("!document.documentElement.classList.contains('touch-play')")
+    assert page.evaluate("""() => new Promise(resolve => {
+        const render = Game.RenderSystem.render;
+        Game.RenderSystem.render = function(ctx, canvas, world, state) {
+            Game.RenderSystem.render = render;
+            render.call(this, ctx, canvas, world, state);
+            resolve(world.shakeT <= Game.elapsedMs());
+        };
+    })""")
+    result = page.inner_text("#ov-stats")
+    assert "생존 시간" in result and "총 플레이: 1게임" in result, result
+    if blocked:
+        assert "저장할 수 없어" in result
+    else:
+        assert page.evaluate("Number(localStorage.getItem('mc.highscore')) === 100"), result
+        assert page.evaluate("JSON.parse(localStorage.getItem('mc.stats')).totalGames === 1")
+        assert page.evaluate("localStorage.getItem('mc.starts') === '1'")
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    assert page.evaluate("Game.elapsedMs() < 500 && !Game.BuffSystem.stockBoomActive")
+    if mobile:
+        page.evaluate("""() => {
+            Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+        }""")
+    else:
+        page.click("#btn-pause")
+    assert page.evaluate("Game.paused() && !Game.gameOver()")
+    if not blocked:
+        page.reload()
+        assert "100" in page.inner_text("#hi")
+    assert not errors, errors
+    print("PASS", page.viewport_size, "storage blocked" if blocked else "recovered storage")
+    page.close()
+
+
+if __name__ == "__main__":
+    handler = partial(SimpleHTTPRequestHandler, directory=Path(__file__).resolve().parents[1])
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        browser = pw.chromium.launch(executable_path=which("google-chrome"))
+        try:
+            play(browser, url)
+            play(browser, url, mobile=True, blocked=True)
+        finally:
+            browser.close()
+            server.shutdown()

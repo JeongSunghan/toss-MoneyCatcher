@@ -23,8 +23,8 @@
     lastFeverCombo: 0,          // 마지막 FEVER 발동 콤보 수
 
     // 콤보 설정
-    COMBO_DURATION: 3.0,        // 콤보 유지 시간 (초)
-    FEVER_DURATION: 7.0,        // FEVER 타임 지속 시간 (초)
+    COMBO_DURATION: Game.config.COMBO_DURATION,        // 콤보 유지 시간 (초)
+    FEVER_DURATION: Game.config.FEVER_DURATION,        // FEVER 타임 지속 시간 (초)
     FEVER_COMBOS: [25, 50, 75, 100], // FEVER 발동 콤보 구간
 
     /**

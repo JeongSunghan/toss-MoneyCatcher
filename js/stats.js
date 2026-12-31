@@ -10,19 +10,25 @@
   window.Game = window.Game || {};
 
   Game.StatsSystem = {
-    /**
-     * 통계 초기화 및 로드
-     */
-    init() {
-      const savedStats = localStorage.getItem("mc.stats");
-      if (savedStats) {
-        try {
-          return JSON.parse(savedStats);
-        } catch (e) {
-          console.error("[Stats] Failed to load stats:", e);
-        }
+    // 로컬 저장소를 사용할 수 없어도 현재 탭의 기록은 유지한다.
+    read(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
       }
+    },
 
+    write(key, value) {
+      try {
+        localStorage.setItem(key, value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    defaultStats() {
       // 기본 통계 구조
       return {
         totalGames: 0,              // 총 게임 횟수
@@ -43,6 +49,7 @@
           cash5000: 0,
           cash10000: 0,
           cash50000: 0,
+          earlyLeave: 0,
           goldbar: 0,
           fever: 0,
           magnet: 0,
@@ -78,15 +85,46 @@
       };
     },
 
-    /**
-     * 통계 저장
-     */
-    save(stats) {
+    init() {
+      const stats = this.defaultStats();
+      let saved;
       try {
-        localStorage.setItem("mc.stats", JSON.stringify(stats));
-      } catch (e) {
-        console.error("[Stats] Failed to save stats:", e);
+        saved = JSON.parse(this.read("mc.stats"));
+      } catch {
+        saved = null;
       }
+
+      // 손상된 필드만 기본값으로 복구한다. 저장된 임의의 키는 복사하지 않는다.
+      const valid = n => Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER;
+      const counter = n => Number.isSafeInteger(n) && n >= 0;
+      for (const key of Object.keys(stats)) {
+        if (key === "version" || typeof stats[key] !== "number") continue;
+        const check = ["totalPlayTime", "longestSurvival"].includes(key) ? valid : counter;
+        if (check(saved?.[key])) stats[key] = saved[key];
+      }
+      for (const key of Object.keys(stats.itemsCollected)) {
+        const value = saved?.itemsCollected?.[key];
+        if (counter(value)) stats.itemsCollected[key] = value;
+      }
+      for (const key of Object.keys(stats.achievements)) {
+        stats.achievements[key] = saved?.achievements?.[key] === true;
+      }
+      if (Array.isArray(saved?.recentGames)) {
+        stats.recentGames = saved.recentGames.filter(game =>
+          counter(game?.timestamp) && counter(game.score) && counter(game.maxCombo) &&
+          counter(game.level) && valid(game.survivalTime)
+        ).slice(0, 10).map(({ timestamp, score, maxCombo, level, survivalTime }) =>
+          ({ timestamp, score, maxCombo, level, survivalTime }));
+      }
+      const legacy = Number(this.read("mc.highscore"));
+      stats.bestScore = Math.max(stats.bestScore, counter(legacy) ? legacy : 0,
+        ...stats.recentGames.map(game => game.score));
+      return stats;
+    },
+
+    save(stats) {
+      this.write("mc.highscore", String(stats.bestScore));
+      return this.write("mc.stats", JSON.stringify(stats));
     },
 
     /**
@@ -135,9 +173,7 @@
       this.checkAchievements(stats, gameData);
 
       // 저장
-      this.save(stats);
-
-      return stats;
+      return this.save(stats);
     },
 
     /**
@@ -223,8 +259,13 @@
      * 통계 초기화 (모든 데이터 삭제)
      */
     reset() {
-      localStorage.removeItem("mc.stats");
-      return this.init();
+      try {
+        localStorage.removeItem("mc.stats");
+        localStorage.removeItem("mc.highscore");
+      } catch {
+        // 저장소 접근이 차단된 경우 메모리만 초기화한다.
+      }
+      return this.defaultStats();
     },
 
     /**

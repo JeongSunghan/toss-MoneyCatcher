@@ -11,14 +11,14 @@
 
   Game.RenderSystem = {
     clear(ctx, cvs) {
-      const canvasWidth = cvs.width || 360;
-      const canvasHeight = cvs.height || 520;
+      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
+      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
     },
 
     drawBackground(ctx, cvs) {
-      const canvasWidth = cvs.width || 360;
-      const canvasHeight = cvs.height || 520;
+      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
+      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
 
       if (!cachedGradient || cachedGradientHeight !== canvasHeight) {
         cachedGradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
@@ -33,9 +33,8 @@
     },
 
     drawImageOrCircle(ctx, cvs, world, img, x, y, r, fallbackColor, label, type) {
-      const rect = cvs.getBoundingClientRect();
-      const displayWidth = rect.width;
-      const displayHeight = rect.height;
+      const displayWidth = cvs.clientWidth;
+      const displayHeight = cvs.clientHeight;
       const s = world.scale,
         ox = (displayWidth - world.w * s) / 2,
         oy = (displayHeight - world.h * s) / 2;
@@ -114,9 +113,8 @@
     },
 
     drawParticles(ctx, cvs, world, particles) {
-      const rect = cvs.getBoundingClientRect();
-      const displayWidth = rect.width;
-      const displayHeight = rect.height;
+      const displayWidth = cvs.clientWidth;
+      const displayHeight = cvs.clientHeight;
       const s = world.scale,
         ox = (displayWidth - world.w * s) / 2,
         oy = (displayHeight - world.h * s) / 2;
@@ -153,15 +151,15 @@
     },
 
     drawOvertimeModeOverlay(ctx, cvs) {
-      const canvasWidth = cvs.width || 360;
-      const canvasHeight = cvs.height || 520;
+      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
+      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
       ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
       ctx.fillRect(0, 0, canvasWidth, canvasHeight);
     },
 
     drawRealEstateBoomOverlay(ctx, cvs) {
-      const canvasWidth = cvs.width || 360;
-      const canvasHeight = cvs.height || 520;
+      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
+      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
       const overlayHeight = canvasHeight * 0.3;
       ctx.fillStyle = "rgba(139, 111, 71, 0.7)";
       ctx.fillRect(0, canvasHeight - overlayHeight, canvasWidth, overlayHeight);
@@ -185,9 +183,8 @@
 
       ctx.save();
 
-      const rect = cvs.getBoundingClientRect();
-      const displayWidth = rect.width;
-      const displayHeight = rect.height;
+      const displayWidth = cvs.clientWidth;
+      const displayHeight = cvs.clientHeight;
       const s = world.scale;
       const ox = (displayWidth - world.w * s) / 2;
       const oy = (displayHeight - world.h * s) / 2;
@@ -201,7 +198,7 @@
       const iconY = py - agentSpriteHeight / 2 - agentOffsetY - 15 * s;
       const iconX = px;
 
-      const time = performance.now() / 1000;
+      const time = Game.elapsedMs() / 1000;
       const pulseScale = 1.0 + Math.sin(time * 3) * 0.1;
       const fontSize = 24 * pulseScale * s;
 
@@ -218,9 +215,9 @@
     },
 
     applyStockBoomEffect(ctx, cvs) {
-      const canvasWidth = cvs.width || 360;
-      const canvasHeight = cvs.height || 520;
-      const time = performance.now() / 100;
+      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
+      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
+      const time = Game.elapsedMs() / 100;
 
       const gradient = ctx.createLinearGradient(0, 0, canvasWidth, canvasHeight);
       const hue = (time * 10) % 360;
@@ -243,7 +240,7 @@
       this.clear(ctx, cvs);
       this.drawBackground(ctx, cvs);
 
-      const now = performance.now();
+      const now = Game.elapsedMs();
       const shouldShake = world.shakeT > now;
       if (shouldShake) {
         ctx.save();

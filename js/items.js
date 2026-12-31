@@ -45,6 +45,7 @@
     drops: [],
     particles: particlePool,
     nextSpawnAt: 0,
+    spawned: 0,
 
     rndWeighted(tbl) {
       const tot = tbl.reduce((s, [, w]) => s + w, 0);
@@ -70,7 +71,9 @@
         type = this.rndWeighted(buffWeights);
       } else {
         let weights = getWeightsByLevel ? getWeightsByLevel(currentLevel) : [];
-        weights = [...weights];
+        if (this.spawned < config.INTRO_DROPS) {
+          weights = weights.filter(([type]) => type !== ITEM.TAX && type !== ITEM.DEBT);
+        }
 
         if (debuffSystem && debuffSystem.hasDebuff && debuffSystem.hasDebuff(window.Game?.DEBUFFS?.TAX_BOMB)) {
           weights = weights.map(([type, weight]) => {
@@ -106,6 +109,11 @@
 
         type = this.rndWeighted(weights);
       }
+      this.spawned++;
+      this.addDrop(world, type);
+    },
+
+    addDrop(world, type, stockBoomItem = false) {
       const margin = 16;
 
       const gridSize = (world.w - margin * 2) / 4;
@@ -116,7 +124,7 @@
       const r = 18;
       const vy = 0.08 + Math.random() * 0.06;
 
-      this.drops.push({ x, y, r, vy, type, alive: true });
+      this.drops.push({ x, y, r, vy, type, stockBoomItem, alive: true });
     },
 
     spawnParticles(x, y, color, count = 8, options = {}) {
@@ -320,6 +328,7 @@
         this.particles[i].active = false;
       }
       this.nextSpawnAt = 0;
+      this.spawned = 0;
     }
   };
 })();
