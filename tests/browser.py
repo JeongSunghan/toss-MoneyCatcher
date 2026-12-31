@@ -1,0 +1,93 @@
+"""Run from the project root with Python, Playwright and Chromium installed."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+def play(browser, url, mobile=False, blocked=False):
+    page = browser.new_page(
+        viewport={"width": 375, "height": 667} if mobile else {"width": 1280, "height": 720},
+        has_touch=mobile, is_mobile=mobile, device_scale_factor=2 if mobile else 1,
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.on("request", lambda r: errors.append(r.url) if ".mp3" in r.url else None)
+    if blocked:
+        page.add_init_script("""Object.defineProperty(window, 'localStorage', {
+            get() { throw new Error('Storage disabled'); }
+        })""")
+    else:
+        page.add_init_script("""if (!localStorage.getItem('mc.visits')) {
+            localStorage.setItem('mc.stats','{"itemsCollected":null,"recentGames":[null]}');
+            localStorage.setItem('mc.highscore','NaN');
+        }""")
+
+    page.goto(url)
+    page.set_default_timeout(7000)
+    page.click("#btn-start-prologue")
+    page.click("#btn-tutorial")
+    page.click("#btn-tutorial-next")
+    page.click("#btn-close-tutorial")
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    assert page.evaluate("Game.elapsedMs() < 500 && Game.ItemSystem.spawned === 0")
+    box = page.locator("#game").bounding_box()
+    assert box["y"] + box["height"] <= page.viewport_size["height"] + 1
+    if mobile:
+        page.touchscreen.tap(box["x"] + 15, box["y"] + box["height"] / 2)
+        assert page.evaluate("Game.AgentSystem.agent.x === 38 && Game.InputSystem.pointerId === null")
+    else:
+        page.keyboard.down("ArrowLeft")
+        page.wait_for_function("Game.AgentSystem.agent.x < 120")
+        page.keyboard.up("ArrowLeft")
+    page.evaluate("""() => {
+        Game.ItemSystem.drops.push({x: Game.AgentSystem.agent.x, y: 460, vy: 0, r: 18,
+                                    alive: true, type: 'cash100'});
+        Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
+    }""")
+    page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem)")
+    page.click("#btn-pause")
+    paused_at = page.evaluate("Game.elapsedMs()")
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    assert page.evaluate("Game.elapsedMs()") - paused_at < 500
+    assert page.evaluate("Game.BuffSystem.stockBoomActive")
+    page.evaluate("""() => {
+        Game.ItemSystem.drops = Array.from({length: 6}, () => ({
+            x: 180, y: 600, vy: 0, r: 18, alive: true, type: 'cash10'
+        }));
+    }""")
+    page.wait_for_selector("#ov-stats")
+    result = page.inner_text("#ov-stats")
+    assert "생존 시간" in result and "총 플레이: 1게임" in result, result
+    if blocked:
+        assert "저장할 수 없어" in result
+    else:
+        assert page.evaluate("Number(localStorage.getItem('mc.highscore')) === 50000")
+        assert page.evaluate("JSON.parse(localStorage.getItem('mc.stats')).totalGames === 1")
+        assert page.evaluate("localStorage.getItem('mc.starts') === '1'")
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    assert page.evaluate("Game.elapsedMs() < 500 && !Game.BuffSystem.stockBoomActive")
+    assert not errors, errors
+    print("PASS", page.viewport_size, "storage blocked" if blocked else "recovered storage")
+    page.close()
+
+
+if __name__ == "__main__":
+    handler = partial(SimpleHTTPRequestHandler, directory=Path(__file__).resolve().parents[1])
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        browser = pw.chromium.launch(executable_path=which("google-chrome"))
+        try:
+            play(browser, url)
+            play(browser, url, mobile=True, blocked=True)
+        finally:
+            browser.close()
+            server.shutdown()

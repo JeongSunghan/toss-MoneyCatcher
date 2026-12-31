@@ -13,8 +13,11 @@
   // 게임 기본 설정
   // ============================================
   Game.config = {
-    WORLD_WIDTH: 380,        // 게임 월드 너비
+    WORLD_WIDTH: 360,        // 게임 월드 너비
     WORLD_HEIGHT: 520,       // 게임 월드 높이
+    KEYBOARD_SPEED: 380,      // 초당 월드 이동 거리
+    STOCK_INTERVAL: 500,      // 추가 지폐 생성 간격 (ms)
+    INTRO_DROPS: 3,           // 첫 세 번은 현금만 생성
     MAX_LEVEL: 10,           // 최대 레벨
     LEVEL_SCORE_INTERVAL: 15000, // 레벨업에 필요한 금액 간격 (기본값, 폴백용)
     
@@ -203,7 +206,7 @@
     // - 스폰 간격 감소 (더 빠른 스폰)
     // - 중력 증가 (더 빠른 낙하)
     // - 최대 속도 증가 (더 빠른 낙하)
-    const baseSpawn = 700 - (i - 1) * 50;        // 스폰 간격 (ms)
+    const baseSpawn = i === 1 ? 850 : 700 - (i - 1) * 50;        // 스폰 간격 (ms)
     const baseG = 0.0006 + (i - 1) * 0.00005;   // 중력 가속도
     const baseMaxSpeed = 0.38 + (i - 1) * 0.02; // 최대 낙하 속도
     

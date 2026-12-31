@@ -13,7 +13,7 @@
     bannerQueue: [],           // 배너 메시지 큐
     currentBannerEndTime: 0,   // 현재 배너 종료 시간
     animatedScore: 0,          // 애니메이션용 현재 점수
-    targetScore: 0,            // 목표 점수
+    targetScore: null,            // 목표 점수
     scoreAnimationFrame: null, // 점수 애니메이션 프레임
 
     /**
@@ -21,7 +21,7 @@
      * 점수가 증가할 때 부드러운 카운팅 효과를 적용합니다.
      */
     animateScore(elScore, newScore) {
-      if (!elScore) return;
+      if (!elScore || this.targetScore === newScore) return;
 
       // 기존 애니메이션 취소
       if (this.scoreAnimationFrame) {
@@ -125,7 +125,6 @@
         multEl,
         DebuffSystem,
         updateComboUI,
-        updateDebuff,
       } = state;
 
       // 점수 업데이트 (애니메이션 적용)
@@ -164,11 +163,7 @@
       if (updateComboUI) {
         updateComboUI();
       }
-      
-      // 디버프 UI 업데이트
-      if (updateDebuff) {
-        updateDebuff();
-      }
+
     },
 
     /**
@@ -275,7 +270,7 @@
         // 첫 번째 디버프 표시
         const firstDebuff = currentDebuffs[0];
         const debuffInfo = DEBUFF_INFO[firstDebuff.type];
-        const elapsed = performance.now() - firstDebuff.startTime;
+        const elapsed = Game.elapsedMs() - firstDebuff.startTime;
         const remaining = Math.max(0, firstDebuff.duration - elapsed);
         const remainingSeconds = Math.ceil(remaining / 1000);
         
@@ -304,7 +299,7 @@
           const interval = getDebuffInterval ? getDebuffInterval(levelIndex + 1) : 0;
           const nextTime = getDebuffNextTime ? getDebuffNextTime() : 0;
           const timeUntilNext = nextTime > 0 
-            ? Math.max(0, nextTime - performance.now())
+            ? Math.max(0, nextTime - Game.elapsedMs())
             : 0;
           const secondsUntilNext = Math.ceil(timeUntilNext / 1000);
           

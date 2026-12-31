@@ -5,27 +5,23 @@
   "use strict";
 
   // 배포 환경 설정
-  const PRODUCTION_URL = "https://toss-money-catcher.vercel.app";
-  const isProduction = window.location.origin === PRODUCTION_URL;
-
-  // 배포 환경에서 개발자 도구 감지 시 게임 강제 종료
-  if (isProduction) {
-    const devToolsCheck = () => {
-      const threshold = 160;
-      const widthThreshold = window.outerWidth - window.innerWidth > threshold;
-      const heightThreshold = window.outerHeight - window.innerHeight > threshold;
-      if (widthThreshold || heightThreshold) {
-        if (typeof endGame === 'function') endGame();
-        document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-size:24px;color:#333;">개발자 도구 사용이 감지되었습니다.</div>';
+  const PRODUCTION_URL = document.querySelector('link[rel="canonical"]').href;
+  // Web Analytics가 설정된 운영 도메인에서만 익명 이벤트를 추가한다.
+  function track(name) {
+    if (location.origin === new URL(PRODUCTION_URL).origin && typeof window.va === "function") {
+      try {
+        window.va("event", { name });
+      } catch {
+        // 분석 도구 장애가 게임 시작과 결과 저장에 영향을 주지 않는다.
       }
-    };
-    setInterval(devToolsCheck, 1000);
-    window.addEventListener('resize', devToolsCheck);
+    }
   }
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const { WORLD_WIDTH, WORLD_HEIGHT, MAX_HEARTS } = Game.config;
 
   const cvs = document.getElementById("game");
   const ctx = cvs.getContext("2d");
-  const world = { w: 360, h: 520, scale: 1, shakeT: 0, shakeAmp: 0 };
+  const world = { w: WORLD_WIDTH, h: WORLD_HEIGHT, scale: 1, shakeT: 0, shakeAmp: 0 };
 
   let fallbackGradient = null;
   let fallbackGradientHeight = 0;
@@ -42,9 +38,8 @@
 
   function resize() {
     const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, performanceMode.maxDpr));
-    const rect = cvs.getBoundingClientRect();
-    const displayWidth = rect.width || 360;
-    const displayHeight = rect.height || 520;
+    const displayWidth = cvs.clientWidth || WORLD_WIDTH;
+    const displayHeight = cvs.clientHeight || WORLD_HEIGHT;
     
     const actualWidth = Math.floor(displayWidth * dpr);
     const actualHeight = Math.floor(displayHeight * dpr);
@@ -148,15 +143,13 @@
     btnCloseTutorial = $("btn-close-tutorial");
   const btnPause = $("btn-pause"),
     btnMute = $("btn-mute"),
-    btnShare = $("btn-share"),
-    btnReport = $("btn-report");
+    btnShare = $("btn-share");
   const banner = $("banner"),
     fill = $("combo-fill"),
     multEl = $("combo-mult");
   const btnTutorialPrev = $("btn-tutorial-prev"),
     btnTutorialNext = $("btn-tutorial-next"),
     tutorialPageIndicator = $("tutorial-page-indicator"),
-    tutorialDebuffs = $("tutorial-debuffs"),
     tutorialBuffs = $("tutorial-buffs");
 
   // ============================================
@@ -164,8 +157,6 @@
   // ============================================
   const IMG = {};
   const toLoad = {
-    agent_idle: "assets/agent_idle.png",
-    agent_run: "assets/agent_run.png",
     // 돈 에셋 (동전)
     cash10: "assets/money/coin_10.png",
     cash50: "assets/money/coin_50.png",
@@ -180,16 +171,8 @@
     tax: "assets/money/tax.png",
     debt: "assets/money/debt.png",
   };
-  let assetsLoaded = 0;
-  const totalAssets = Object.keys(toLoad).length;
   for (const k in toLoad) {
     const im = new Image();
-    im.onerror = () => {
-      assetsLoaded++;
-    };
-    im.onload = () => {
-      assetsLoaded++;
-    };
     im.src = toLoad[k];
     IMG[k] = im;
   }
@@ -223,24 +206,30 @@
   // ============================================
   // 게임 상태
   // ============================================
-  let levelIndex = 0,
-    score = 0,
-    highScore = Number(localStorage.getItem("mc.highscore") || 0);
-  let paused = true,
-    pauseStartTime = 0, // 일시정지 시작 시간
-    pausedSpawnOffset = 0, // 일시정지 중 누적된 스폰 시간 오프셋
-    gameOver = false,
-    muted = false,
-    isCountdownActive = false; // 카운트다운 진행 중 플래그
-  let hearts = 5;
-  elHi.textContent = `₩${highScore.toLocaleString('ko-KR')}`;
-  
-  // 통계 추적 변수
-  let gameStartTime = 0;        // 게임 시작 시간
+  const playerStats = Game.StatsSystem.init();
+  let highScore = playerStats.bestScore;
+
+  // 방문과 시작은 중도 종료한 판도 포함한다. 완료 기록과 별도로 집계한다.
+  function countEvent(key) {
+    const count = Number(Game.StatsSystem.read(key));
+    const next = Number.isSafeInteger(count) && count >= 0 ? count + 1 : 1;
+    Game.StatsSystem.write(key, String(next));
+    return next;
+  }
+  const visits = countEvent("mc.visits");
+  let starts = 0;
+
+  let phase = "menu"; // menu → countdown → playing ⇄ paused → over
+  let muted = false;
+  let levelIndex = 0;
+  let score = 0;
+  let hearts = MAX_HEARTS;
+  let elapsed = 0;
+  Game.elapsedMs = () => elapsed;
+
   let maxComboReached = 0;      // 최고 콤보
   let totalDebtAvoided = 0;     // 피한 빚 총액
   let itemsCollectedThisGame = {}; // 이번 게임에서 수집한 아이템
-  let playerStats = null;       // 플레이어 통계 (StatsSystem에서 로드)
   
   // 관리자 모드
   let adminMode = {
@@ -377,7 +366,7 @@
   }
   function shake(amp = 6, ms = 180) {
     world.shakeAmp = amp;
-    world.shakeT = performance.now() + ms;
+    world.shakeT = elapsed + ms;
   }
   function popBanner(text, ms = 1500, priority = 0) {
     if (UISystem?.popBanner) {
@@ -389,101 +378,7 @@
     }
   }
 
-  /**
-   * 사운드 효과 재생
-   * 오디오를 clone하여 동시 재생 가능하게 하고, 앞부분 빈 공간을 건너뜁니다.
-   * @param {string} soundId - 오디오 요소 ID
-   * @param {number} volume - 볼륨 (0.0 ~ 1.0, 기본값 0.7)
-   * @param {number} skipTime - 건너뛸 시간 (초, 기본값 0.1)
-   */
-  function playSound(soundId, volume = 0.5, skipTime = 0.1) {
-    if (muted) return;
-    const audio = $(soundId);
-    if (!audio || !audio.src) return;
-    
-    try {
-      // 새로운 Audio 객체를 생성하여 동시 재생 가능하게 함
-      const audioInstance = new Audio(audio.src);
-      audioInstance.volume = volume;
-      
-      // 오디오가 로드되면 앞부분 빈 공간을 건너뛰고 재생
-      const playAudio = () => {
-        audioInstance.currentTime = skipTime; // 앞부분 빈 공간 건너뛰기
-        audioInstance.play().catch(err => {
-          // 자동 재생 정책으로 인한 오류는 무시
-          if (err.name !== 'NotAllowedError') {
-            console.warn(`[Sound] Failed to play ${soundId}:`, err);
-          }
-        });
-      };
-      
-      // 오디오가 이미 로드되었으면 즉시 재생, 아니면 로드 대기
-      if (audioInstance.readyState >= 2) { // HAVE_CURRENT_DATA 이상
-        playAudio();
-      } else {
-        audioInstance.addEventListener('canplay', playAudio, { once: true });
-        audioInstance.load(); // 오디오 로드 시작
-      }
-      
-      // 재생 완료 후 메모리 정리 (이벤트 리스너 제거)
-      audioInstance.addEventListener('ended', () => {
-        audioInstance.removeEventListener('canplay', playAudio);
-        audioInstance.src = '';
-      }, { once: true });
-    } catch (err) {
-      console.warn(`[Sound] Error playing ${soundId}:`, err);
-    }
-  }
-
-  /**
-   * BGM 재생/정지
-   * @param {boolean} play - true면 재생, false면 정지
-   */
-  function playBGM(play = true) {
-    const bgm = $("bgm");
-    if (bgm) {
-      try {
-        if (play && !muted) {
-          bgm.volume = 0.1; // BGM 볼륨 감소 
-          updateBGMTempo(); // 레벨에 맞는 템포 적용
-          bgm.play().catch(err => {
-            if (err.name !== 'NotAllowedError') {
-              console.warn("[Sound] Failed to play BGM:", err);
-            }
-          });
-        } else {
-          bgm.pause();
-          bgm.currentTime = 0;
-        }
-      } catch (err) {
-        console.warn("[Sound] Error controlling BGM:", err);
-      }
-    }
-  }
-
-  /**
-   * 레벨에 따른 BGM 템포 업데이트
-   * 레벨 1-3: 100 BPM (기본 속도 1.0x)
-   * 레벨 4-6: 120 BPM (1.2x)
-   * 레벨 7-10: 140 BPM (1.4x)
-   */
-  function updateBGMTempo() {
-    const bgm = $("bgm");
-    if (!bgm) return;
-    
-    const currentLevel = levelIndex + 1; // levelIndex는 0-based이므로 +1
-    let playbackRate = 1.0;
-    
-    if (currentLevel <= 3) {
-      playbackRate = 1.0; // 레벨 1-3: 100 BPM (기본 속도)
-    } else if (currentLevel <= 6) {
-      playbackRate = 1.2; // 레벨 4-6: 120 BPM (1.2x)
-    } else {
-      playbackRate = 1.4; // 레벨 7-10: 140 BPM (1.4x)
-    }
-    
-    bgm.playbackRate = playbackRate;
-  }
+  const playSound = Game.Sound.play;
 
   // ============================================
   // 게임 로직
@@ -493,19 +388,17 @@
     const currentLevel = levelIndex + 1; // levelIndex는 0-based이므로 +1
 
     // 아이템 수집 통계 카운트
-    const itemKey = Object.keys(ITEM).find(key => ITEM[key] === type);
-    if (itemKey) {
-      const statsKey = itemKey.toLowerCase().replace('buff_', '').replace('_', '');
-      if (!itemsCollectedThisGame[statsKey]) {
-        itemsCollectedThisGame[statsKey] = 0;
-      }
-      itemsCollectedThisGame[statsKey]++;
-    }
-    
+    const statsKey = {
+      [ITEM.BUFF_GOLDEN_TIME]: "earlyLeave",
+      [ITEM.BUFF_MAGNET]: "magnet",
+      [ITEM.BUFF_STOCK_BOOM]: "stockBoom",
+    }[type] || type;
+    itemsCollectedThisGame[statsKey] = (itemsCollectedThisGame[statsKey] || 0) + 1;
+
     // 버프 아이템 처리
     if (type === ITEM.BUFF_GOLDEN_TIME) {
       // 조기퇴근: 생명력 회복/보너스 목숨
-      const maxHearts = 5;
+      const maxHearts = MAX_HEARTS;
       if (hearts < maxHearts) {
         hearts = maxHearts;
         updateHearts();
@@ -527,7 +420,7 @@
     } else if (type === ITEM.BUFF_STOCK_BOOM) {
       if (BuffSystem) {
         BuffSystem.activateBuff(BUFFS.STOCK_BOOM, 3500); // 3.5초
-        popBanner("📈 미국 주식 떡상! 수표 폭풍!", 2000);
+        popBanner("📈 미국 주식 떡상! 5만원권 폭풍!", 2000);
         playSound("sfx-catch", 1.0);
         
         // 화면에 떨어지고 있는 모든 현금 아이템을 5만원으로 변경
@@ -597,7 +490,7 @@
           // FEVER 타임 시작: 모든 디버프 해제 및 디버프 대기 타이머 일시정지
           const currentNextTime = getDebuffNextTime();
           if (currentNextTime > 0) {
-            const remainingTime = currentNextTime - performance.now();
+            const remainingTime = currentNextTime - elapsed;
             if (remainingTime > 0) {
               feverPausedDebuffNextTime = remainingTime; // 남은 시간 저장
             }
@@ -677,7 +570,6 @@
       newLevel = Math.min(MAX_LEVEL - 1, Math.floor(score / LEVEL_SCORE_INTERVAL));
     }
     if (newLevel > levelIndex) {
-      const prevLevel = levelIndex;
       levelIndex = newLevel;
       popBanner(`레벨 업! LV ${LV[levelIndex]?.id || levelIndex + 1} 🎉`);
       playSound("sfx-clear", 0.8); // 레벨업 사운드
@@ -687,18 +579,6 @@
         Game.UISystem.triggerLevelUpFlash();
       }
       
-      // 레벨이 변경되면 BGM 템포 업데이트
-      const prevLevelNum = prevLevel + 1;
-      const newLevelNum = levelIndex + 1;
-      
-      // 템포 구간이 변경되었는지 확인 (1-3, 4-6, 7-10)
-      const prevTempoGroup = prevLevelNum <= 3 ? 1 : (prevLevelNum <= 6 ? 2 : 3);
-      const newTempoGroup = newLevelNum <= 3 ? 1 : (newLevelNum <= 6 ? 2 : 3);
-      
-      if (prevTempoGroup !== newTempoGroup) {
-        updateBGMTempo(); // 템포 구간이 변경되었을 때만 업데이트
-      }
-      
       if (levelIndex >= 1 && !isFeverTime()) {
         const maxStack = getMaxDebuffStack(levelIndex + 1);
         const currentDebuffs = getActiveDebuffs();
@@ -706,13 +586,13 @@
           activateRandomDebuff();
         }
         if (levelIndex === 3 || levelIndex === 5 || levelIndex === 8) {
-          hearts = Math.min(5, hearts + 1);
+          if (hearts < MAX_HEARTS) hearts++;
           popBanner(`생명 회복! ❤️ (${hearts}개)`);
         }
       }
       
       if (levelIndex >= 1 && !isFeverTime()) {
-        setDebuffNextTime(performance.now() + getDebuffInterval(levelIndex + 1));
+        setDebuffNextTime(elapsed + getDebuffInterval(levelIndex + 1));
       }
     }
   }
@@ -734,20 +614,13 @@
     
     const newDebuff = {
       type: debuffType,
-      startTime: performance.now(),
+      startTime: elapsed,
       duration: debuffInfo.duration,
     };
-    // 실드 버프 체크: 디버프 무효화
-    if (BuffSystem && BuffSystem.useShield && BuffSystem.useShield()) {
-      popBanner("🛡️ 실드로 디버프 무효화!", 2000);
-      return; // 디버프 적용 안 함
-    }
-    
     const debuffs = getActiveDebuffs();
     debuffs.push(newDebuff);
     setActiveDebuffs(debuffs);
     
-    updateDebuffUI();
     
     // FEVER 타임 중에는 디버프 팝업 표시 안 함
     if (!isFeverTime()) {
@@ -756,42 +629,11 @@
   }
   
   function updateDebuff() {
-    const now = performance.now();
+    const now = elapsed;
     const currentDebuffs = getActiveDebuffs();
     
-    // FEVER 타임 중에는 디버프 시간이 멈춤 (startTime을 조정하여 경과 시간을 동결)
-    if (isFeverTime()) {
-      // FEVER 타임 중에는 디버프를 필터링만 하고 시간은 업데이트하지 않음
-      // (startTime을 조정하여 경과 시간을 동결시키는 대신, 필터링만 수행)
-      const filteredDebuffs = currentDebuffs.filter(debuff => {
-        // FEVER 타임 시작 시점의 남은 시간을 유지
-        if (!debuff.feverPausedTime) {
-          debuff.feverPausedTime = now; // FEVER 타임 시작 시점 기록
-          debuff.feverPausedRemaining = debuff.duration - (now - debuff.startTime); // 남은 시간 기록
-        }
-        return debuff.feverPausedRemaining > 0; // 남은 시간이 있으면 유지
-      });
-      setActiveDebuffs(filteredDebuffs);
-    } else {
-      // FEVER 타임이 아닐 때는 정상적으로 시간 경과 처리
-      const filteredDebuffs = currentDebuffs.map(debuff => {
-        // FEVER 타임이 끝났으면 startTime을 조정하여 남은 시간을 반영
-        if (debuff.feverPausedTime) {
-          const pausedDuration = now - debuff.feverPausedTime; // FEVER 타임 동안 멈춘 시간
-          debuff.startTime = now - (debuff.feverPausedRemaining || 0); // 남은 시간을 반영하여 startTime 조정
-          debuff.feverPausedTime = null; // 초기화
-          debuff.feverPausedRemaining = null; // 초기화
-        }
-        return debuff;
-      }).filter(debuff => {
-        const elapsed = now - debuff.startTime;
-        return elapsed < debuff.duration;
-      });
-      setActiveDebuffs(filteredDebuffs);
-    }
-    
-    // FEVER 타임 중에는 새로운 디버프 생성 안 함
-    if (levelIndex >= 1 && !paused && !gameOver && !isFeverTime()) {
+    setActiveDebuffs(currentDebuffs.filter(d => now - d.startTime < d.duration));
+    if (levelIndex >= 1) {
       const maxStack = getMaxDebuffStack(levelIndex + 1);
       const nextTime = getDebuffNextTime();
       const currentDebuffsAfterFilter = getActiveDebuffs();
@@ -801,7 +643,6 @@
       }
     }
     
-    updateDebuffUI();
   }
   
   function updateDebuffUI() {
@@ -839,7 +680,7 @@
       if (currentDebuffs.length > 0) {
         const firstDebuff = currentDebuffs[0];
         const debuffInfo = DEBUFF_INFO[firstDebuff.type];
-        const elapsed = performance.now() - firstDebuff.startTime;
+        const elapsed = Game.elapsedMs() - firstDebuff.startTime;
         const remaining = Math.max(0, firstDebuff.duration - elapsed);
         const remainingSeconds = Math.ceil(remaining / 1000);
         
@@ -873,7 +714,7 @@
           const interval = getDebuffInterval(levelIndex + 1);
           const nextTime = getDebuffNextTime();
           const timeUntilNext = nextTime > 0 
-            ? Math.max(0, nextTime - performance.now())
+            ? Math.max(0, nextTime - elapsed)
             : 0;
           const secondsUntilNext = Math.ceil(timeUntilNext / 1000);
           
@@ -912,7 +753,6 @@
         multEl,
         DebuffSystem,
         updateComboUI,
-        updateDebuff,
       });
     } else {
       elScore.textContent = `₩${score.toLocaleString('ko-KR')}`;
@@ -921,23 +761,21 @@
     }
     
     // 모바일 헤드바 업데이트
-    if (isMobile() && mobileHeader && !mobileHeader.hidden) {
+    if (mobileHeader) {
       if (mobileScore) mobileScore.textContent = `₩${score.toLocaleString('ko-KR')}`;
       if (mobileCombo) mobileCombo.textContent = `×${getComboCount() || 1}`;
       if (mobileLevel) mobileLevel.textContent = `LV ${LV[levelIndex]?.id || levelIndex + 1}`;
       if (mobileHi) mobileHi.textContent = `₩${highScore.toLocaleString('ko-KR')}`;
     }
-    elHi.textContent = `₩${highScore.toLocaleString('ko-KR')}`;
-    updateHearts();
-    updateComboUI();
-    updateDebuff();
+    updateDebuffUI();
+    if (mobileDebuffText) mobileDebuffText.textContent = elDebuffText.textContent;
     updateBuffsUI();
   }
   
   function updateBuffsUI() {
     if (!buffsDisplay || !BuffSystem) return;
     
-    const now = performance.now();
+    const now = elapsed;
     const activeBuffs = BuffSystem.activeBuffs || [];
     
     // 시간 제한 버프들만 필터링
@@ -1007,6 +845,9 @@
       overlay.hidden = false;
     overlay.style.display = "grid";
   }
+    btnStart.setAttribute("aria-label", btnStart.textContent);
+    overlay.querySelector(".row.small").hidden = true;
+    overlay.querySelector(".panel").scrollTop = 0;
     if (!tutorialOverlay.hidden) {
       tutorialOverlay.hidden = true;
       tutorialOverlay.style.display = "none";
@@ -1025,47 +866,20 @@
   // ============================================
   // 메인 게임 루프
   // ============================================
-  let prev = 0;
+  let prev = null;
   function loop(ts) {
-    // 모든 플랫폼에서 60fps (16.67ms = 60fps)
-    const targetFPS = 16.67;
-    const dt = prev ? Math.min(ts - prev, 100) : targetFPS;
+    // 물리와 게임 타이머가 모두 같은 플레이 시간(ms)을 사용한다.
+    const dt = prev === null ? 0 : Math.max(0, Math.min(ts - prev, 100));
     prev = ts;
-    const now = performance.now();
-
-    const shouldShake = world.shakeT > now;
-    if (shouldShake) {
-      ctx.save();
-      ctx.translate(
-        (Math.random() * 2 - 1) * world.shakeAmp,
-        (Math.random() * 2 - 1) * world.shakeAmp
-      );
-    }
-
-    if (!paused && !gameOver && !isCountdownActive) {
+    if (phase === "playing") {
+      elapsed += dt;
       const deltaTime = dt / 1000;
-      
-      // 입력 처리 및 캐릭터 이동
-      const mouseTargetX = InputSystem?.mouseTargetX;
-      if (mouseTargetX !== null && !getMeetingCallStopped()) {
-        let speedMultiplier = 1.0;
-        if (hasDebuff(DEBUFFS.COFFEE_SHORTAGE)) speedMultiplier = 0.7;
-        if (ComboSystem?.isFeverTime) speedMultiplier *= 1.15;
-        
-        if (AgentSystem?.updatePosition) {
-          AgentSystem.updatePosition(mouseTargetX, world, speedMultiplier);
-        } else {
-          const agent = getAgent();
-          if (agent) {
-            const targetX = Math.max(agent.w / 2, Math.min(world.w - agent.w / 2, mouseTargetX));
-            const distance = targetX - agent.x;
-            agent.x += distance * 0.85 * speedMultiplier;
-            agent.vx = distance * speedMultiplier;
-            if (Math.abs(agent.vx) > 0.1) agent.face = agent.vx > 0 ? 1 : -1;
-          }
-        }
+      if (!getMeetingCallStopped()) {
+        let speed = hasDebuff(DEBUFFS.COFFEE_SHORTAGE) ? 0.7 : 1;
+        if (isFeverTime()) speed *= 1.15;
+        AgentSystem.updatePosition(InputSystem, world, speed, dt);
       }
-      
+
       // 콤보 시스템 업데이트
       if (ComboSystem?.updateCombo) ComboSystem.updateCombo(deltaTime, DebuffSystem);
       if (ComboSystem?.updateFeverTime) {
@@ -1075,8 +889,11 @@
           setActiveDebuffs([]); // 모든 디버프 해제
           // FEVER 타임 전에 저장된 디버프 대기 타이머 시간 복구
           if (feverPausedDebuffNextTime > 0) {
-            setDebuffNextTime(performance.now() + feverPausedDebuffNextTime);
+            setDebuffNextTime(elapsed + feverPausedDebuffNextTime);
             feverPausedDebuffNextTime = 0; // 초기화
+          }
+          if (levelIndex >= 1 && !getDebuffNextTime()) {
+            setDebuffNextTime(elapsed + getDebuffInterval(levelIndex + 1));
           }
           popBanner("FEVER 타임 종료!");
         }
@@ -1085,11 +902,8 @@
       // 디버프 업데이트
       if (!isFeverTime()) updateDebuff();
       
-      // 버프 업데이트
-      if (BuffSystem?.updateBuffs) {
-        BuffSystem.updateBuffs(dt * 1000); // 밀리초로 변환 (실제로는 사용하지 않지만 호환성을 위해)
-      }
-      
+      BuffSystem.updateBuffs(world);
+
       // 자석 버프: +아이템만 자동 수집 처리
       if (BuffSystem && BuffSystem.hasBuff(BUFFS.MAGNET)) {
         const agent = getAgent();
@@ -1122,7 +936,7 @@
       
       // 회의 소환 디버프 처리
       if (hasDebuff(DEBUFFS.MEETING_CALL)) {
-        const meetingNow = performance.now();
+        const meetingNow = elapsed;
         const isStopped = getMeetingCallStopped();
         const nextStop = getMeetingCallNextStop();
         if (!isStopped) {
@@ -1150,7 +964,7 @@
       
       // 구독료 폭탄 디버프 처리 (2초마다 1000원 차감)
       if (hasDebuff(DEBUFFS.SUBSCRIPTION_BOMB)) {
-        const subscriptionNow = performance.now();
+        const subscriptionNow = elapsed;
         const nextCharge = getSubscriptionBombNextCharge();
         if (nextCharge === 0 || subscriptionNow >= nextCharge) {
           score = Math.max(0, score - 1000); // 2초마다 1000원 차감
@@ -1167,40 +981,9 @@
         if (agent) agent.vx = 0;
       }
 
-      // 아이템 스폰 (일시정지 중이 아닐 때만)
-      if (!paused) {
-        const baseSpawn = LV[levelIndex]?.spawn || 700;
-        const spawnInterval = baseSpawn * (0.92 + Math.random() * 0.16);
-        const nextSpawnAt = ItemSystem?.nextSpawnAt || 0;
-
-        if (ts >= nextSpawnAt) {
-          spawnOne();
-          if (ItemSystem) ItemSystem.nextSpawnAt = ts + spawnInterval;
-        }
-      }
-
-      // 미국 주식 떡상 버프: 빠른 수표 스폰 (일시정지 중이 아닐 때만)
-      if (!paused && BuffSystem && BuffSystem.stockBoomActive && ts >= BuffSystem.stockBoomNextSpawn) {
-        const ITEM = window.Game?.ITEM || {};
-        const margin = 16;
-        const gridSize = (world.w - margin * 2) / 4;
-        const gridIndex = Math.floor(Math.random() * 4);
-        const x = margin + gridIndex * gridSize + gridSize / 2;
-        const y = -20;
-        const r = 18;
-        const vy = 0.08 + Math.random() * 0.06;
-        
-        // 5만원 수표 스폰 (cash50000 사용)
-        if (ItemSystem && ItemSystem.drops) {
-          ItemSystem.drops.push({ 
-            x, y, r, vy, 
-            type: ITEM.CASH50000, 
-            alive: true,
-            stockBoomItem: true // 미국 주식 떡상 아이템 표시
-          });
-        }
-        
-        BuffSystem.stockBoomNextSpawn = ts + 500; // 0.5초마다 스폰 (렉 방지)
+      if (elapsed >= ItemSystem.nextSpawnAt) {
+        spawnOne();
+        ItemSystem.nextSpawnAt = elapsed + LV[levelIndex].spawn * (0.92 + Math.random() * 0.16);
       }
 
       // 아이템 물리 업데이트
@@ -1214,25 +997,26 @@
         const d = currentDrops[i];
         if (!d || !d.alive) {
           currentDrops.splice(i, 1);
-        continue;
-      }
-        
-      if (hitAgent(d)) {
-        d.alive = false;
-        const itemColor = COLOR[d.type] || "#999";
+          continue;
+        }
+
+        if (hitAgent(d)) {
+          d.alive = false;
+          const itemColor = COLOR[d.type] || "#999";
           spawnParticles(d.x, d.y, itemColor, (d.type === ITEM.TAX || d.type === ITEM.DEBT) ? 12 : 8);
-        collect(d.type, d);
+          collect(d.type, d);
           currentDrops.splice(i, 1);
-        continue;
-      }
-        
-      if (d.y - d.r > world.h) {
-        d.alive = false;
+          continue;
+        }
+
+        if (d.y - d.r > world.h) {
+          d.alive = false;
           // 미국 주식 떡상 아이템은 놓쳐도 생명/콤보 감소 없음
           if (d.stockBoomItem) {
             // 아무것도 하지 않음
           } else if (d.type !== ITEM.TAX && d.type !== ITEM.DEBT) {
             loseHeart();
+            if (phase === "over") break;
             if (ComboSystem?.comboCount > 0) resetCombo();
           } else if (d.type === ITEM.DEBT) {
             // 빚 아이템이 화면 밖으로 떨어져 사라지면 피한 빚으로 계산
@@ -1251,7 +1035,7 @@
     }
     
     // 파티클 업데이트
-    if (ItemSystem?.updateParticles) {
+    if ((phase === "playing" || phase === "over") && ItemSystem?.updateParticles) {
       ItemSystem.updateParticles(dt, world);
     }
 
@@ -1272,11 +1056,11 @@
         DEBUFFS,
         BUFFS,
       });
-      } else {
-        // Fallback 렌더링
+    } else {
+      // Fallback 렌더링
       ctx.clearRect(0, 0, cvs.width, cvs.height);
-      const canvasWidth = cvs.width || 360;
-      const canvasHeight = cvs.height || 520;
+      const canvasWidth = cvs.width || WORLD_WIDTH;
+      const canvasHeight = cvs.height || WORLD_HEIGHT;
       // 그라데이션 캐싱: 높이가 바뀔 때만 재생성
       if (!fallbackGradient || fallbackGradientHeight !== canvasHeight) {
         fallbackGradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
@@ -1331,7 +1115,7 @@
       }
     }
     
-    updateHud();
+    if (phase === "playing") updateHud();
     
     // 콤보 리셋 처리
     if (ComboSystem?.comboPendingReset) {
@@ -1343,16 +1127,6 @@
       multEl.style.animation = "";
     }
 
-    if (shouldShake) ctx.restore();
-
-    // Agent 관성 업데이트
-    if (AgentSystem?.updateInertia) {
-      AgentSystem.updateInertia();
-    } else {
-      const agent = getAgent();
-      if (agent) agent.vx *= 0.80;
-    }
-
     requestAnimationFrame(loop);
   }
 
@@ -1360,70 +1134,48 @@
   // 게임 시작/종료
   // ============================================
   function startGame() {
+    starts = countEvent("mc.starts");
+    track("game_start");
     levelIndex = 0;
     score = 0;
-    hearts = 5;
+    hearts = MAX_HEARTS;
 
     // 통계 초기화
-    gameStartTime = performance.now();
+    elapsed = 0;
+    world.shakeT = 0;
+    feverPausedDebuffNextTime = 0;
     maxComboReached = 0;
     totalDebtAvoided = 0;
 
     // 이번 게임 아이템 수집 카운터 초기화
     itemsCollectedThisGame = {};
 
-    // 플레이어 통계 로드
-    if (!playerStats && Game.StatsSystem) {
-      playerStats = Game.StatsSystem.init();
-    }
-    
-    if (ComboSystem?.init) ComboSystem.init();
-    if (ItemSystem?.init) {
-      ItemSystem.init();
-      ItemSystem.nextSpawnAt = performance.now() + 400;
-    }
-    if (AgentSystem?.init) {
-      AgentSystem.init(world);
-    } else {
-      const agent = getAgent();
-      if (agent) {
-    agent.x = world.w / 2;
-        agent.y = world.h - 58;
-    agent.vx = 0;
-    agent.face = 1;
-    agent.anim = { kind: "idle", t: 0, frame: 0 };
-      }
-    }
-    if (InputSystem?.init) InputSystem.init();
-    if (DebuffSystem?.init) {
-      DebuffSystem.init();
-    } else {
-      activeDebuffs = [];
-      debuffNextTime = 0;
-      meetingCallNextStop = 0;
-      meetingCallStopped = false;
-      subscriptionBombNextCharge = 0;
-      lockedScore = 0;
-    }
-    
-    if (BuffSystem?.init) BuffSystem.init();
-    
+    ComboSystem.init();
+    ItemSystem.init();
+    ItemSystem.nextSpawnAt = 400;
+    AgentSystem.init(world);
+    InputSystem.init();
+    DebuffSystem.init();
+    BuffSystem.init();
+
     if (UISystem?.init) UISystem.init();
+    banner.hidden = true;
     
     elDebuffText.textContent = "대기 중";
     elDebuffDesc.hidden = true;
     elDebuffTimer.hidden = true;
     elDebuffNext.hidden = false;
     
-    gameOver = false;
-    paused = false;
-    
-    // BGM 재생 (레벨에 맞는 템포로)
-    updateBGMTempo(); // 초기 레벨(1)에 맞는 템포 설정
-    playBGM(true);
-    
-    hideOverlay();
+    resumeGame();
     updateHud();
+  }
+
+  function resumeGame() {
+    prev = null;
+    phase = "playing";
+    InputSystem.init();
+    hideOverlay();
+    cvs.focus({ preventScroll: true });
   }
 
   /**
@@ -1477,8 +1229,9 @@
   }
 
   function endGame() {
-    gameOver = true;
-    paused = true;
+    if (phase !== "playing") return;
+    phase = "over";
+    InputSystem.init();
 
     // 게임오버 폭발 효과
     const agent = getAgent();
@@ -1486,39 +1239,17 @@
       ItemSystem.spawnExplosion(agent.x, agent.y);
     }
 
-    // BGM 정지
-    playBGM(false);
 
-    // 게임 통계 기록
-    const survivalTimeHistory = (performance.now() - gameStartTime) / 1000;
-    const comboCountHistory = getComboCount();
-    const finalMaxComboHistory = Math.max(maxComboReached, comboCountHistory || 0);
-
-    if (Game.StatsSystem && playerStats) {
-      const newAchievements = Game.StatsSystem.recordGame(playerStats, {
-        score,
-        maxCombo: finalMaxComboHistory,
-        level: levelIndex + 1,
-        survivalTime,
-        itemsCollected: itemsCollectedThisGame,
-      });
-
-    }
-
-    let isNewRecord = false;
-    if (score > highScore) {
-      highScore = score;
-      localStorage.setItem("mc.highscore", String(highScore));
-      elHi.textContent = `₩${highScore.toLocaleString('ko-KR')}`;
-      btnReport.hidden = false;
-      isNewRecord = true;
-      // 팝업 배너 제거, 오버레이에만 표시
-    }
-    
-    // 통계 계산
-    const comboCount = getComboCount();
-    const finalMaxCombo = Math.max(maxComboReached, comboCount || 0);
-    const survivalTime = (performance.now() - gameStartTime) / 1000; // 초 단위
+    const survivalTime = elapsed / 1000;
+    const finalMaxCombo = Math.max(maxComboReached, getComboCount() || 0);
+    const isNewRecord = score > highScore;
+    const saved = Game.StatsSystem.recordGame(playerStats, {
+      score, maxCombo: finalMaxCombo, level: levelIndex + 1,
+      survivalTime, itemsCollected: itemsCollectedThisGame,
+    });
+    highScore = playerStats.bestScore;
+    track("game_over");
+    updateHud();
     const endingMessage = getEndingMessage(score);
     const grade = getGrade(score);
     
@@ -1535,6 +1266,13 @@
       titleDiv.textContent = '📊 플레이 결과';
       ovStats.appendChild(titleDiv);
       
+      if (!saved) {
+        const warning = document.createElement("div");
+        warning.className = "stat-item";
+        warning.textContent = "기록을 저장할 수 없어 이 탭에서만 유지됩니다.";
+        ovStats.appendChild(warning);
+      }
+
       // 신기록 표시 (오버레이에만)
       if (isNewRecord) {
         const newRecordDiv = document.createElement('div');
@@ -1546,9 +1284,6 @@
         newRecordDiv.textContent = '🎉 신기록 달성! 🎉';
         ovStats.appendChild(newRecordDiv);
         
-        const divider0 = document.createElement('div');
-        divider0.className = 'stat-divider';
-        ovStats.appendChild(divider0);
       }
       
       // 구분선
@@ -1620,6 +1355,13 @@
         totalGamesDiv.textContent = `총 플레이: ${playerStats.totalGames}게임`;
         ovStats.appendChild(totalGamesDiv);
 
+        if (saved) {
+          const counts = document.createElement("div");
+          counts.className = "stat-item";
+          counts.textContent = `이 브라우저 · v1.0 방문 ${visits}회 · 시작 ${starts}회`;
+          ovStats.appendChild(counts);
+        }
+
         const divider3 = document.createElement('div');
         divider3.className = 'stat-divider';
         ovStats.appendChild(divider3);
@@ -1647,107 +1389,26 @@
     InputSystem.setupEventListeners(cvs, world);
   }
 
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (!tutorialOverlay.hidden) {
-        if (btnCloseTutorial) btnCloseTutorial.click();
-        e.preventDefault();
-        return;
-      }
-      if (!overlay.hidden && !gameOver) {
-        if (paused) {
-          hideOverlay();
-          startCountdown(() => {
-            if (ItemSystem && ItemSystem.nextSpawnAt > 0) {
-              ItemSystem.nextSpawnAt = performance.now() + pausedSpawnOffset;
-              pausedSpawnOffset = 0;
-            }
-            
-            if (InputSystem) {
-              InputSystem.mouseTargetX = null;
-              InputSystem.pDown = false;
-            }
-            
-            paused = false;
-            pauseStartTime = 0;
-            
-            if (isCountdownActive) {
-              isCountdownActive = false;
-            }
-            
-            playBGM(true);
-          });
-        }
-        e.preventDefault();
-        return;
-      }
-    }
-    
-    if ((e.key === "Enter" || e.key === " ") && document.activeElement?.tagName === "BUTTON") {
-      if (e.key === " " && document.activeElement.tagName === "BUTTON") {
-        e.preventDefault();
-      }
+  function pauseGame() {
+    if (phase !== "playing") return;
+    phase = "paused";
+    InputSystem.init();
+    showOverlay("일시정지", "계속하기를 누르면 3초 뒤에 다시 시작합니다.", "계속하기");
+    btnStart.focus({ preventScroll: true });
+  }
+
+  window.addEventListener("keydown", e => {
+    if (e.repeat || !["Escape", " "].includes(e.key)) return;
+    if (!tutorialOverlay.hidden) {
+      if (e.key === "Escape") btnCloseTutorial.click();
       return;
     }
-    
-    if (!gameOver && !paused && !isCountdownActive && tutorialOverlay.hidden && overlay.hidden) {
-      const agent = getAgent();
-      if (agent) {
-        const moveSpeed = 5;
-        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-          const targetX = Math.max(agent.w / 2, agent.x - moveSpeed * 10);
-          if (InputSystem) InputSystem.mouseTargetX = targetX;
-          e.preventDefault();
-        } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-          const targetX = Math.min(world.w - agent.w / 2, agent.x + moveSpeed * 10);
-          if (InputSystem) InputSystem.mouseTargetX = targetX;
-          e.preventDefault();
-        }
-      }
-    }
-    
-    if (e.key === " " && !gameOver && tutorialOverlay.hidden && overlay.hidden) {
-      if (!paused) {
-        paused = true;
-        pauseStartTime = performance.now();
-        playBGM(false);
-        showOverlay("PAUSED", "계속하려면 CONTINUE 버튼을 누르세요", "CONTINUE");
-        setTimeout(() => {
-          if (btnStart) btnStart.focus();
-        }, 100);
-        
-        if (ItemSystem && ItemSystem.nextSpawnAt > 0) {
-          const remainingTime = ItemSystem.nextSpawnAt - pauseStartTime;
-          ItemSystem.nextSpawnAt = pauseStartTime;
-          pausedSpawnOffset = remainingTime;
-        }
-      } else {
-        hideOverlay();
-        startCountdown(() => {
-          if (ItemSystem && ItemSystem.nextSpawnAt > 0) {
-            ItemSystem.nextSpawnAt = performance.now() + pausedSpawnOffset;
-            pausedSpawnOffset = 0;
-          }
-          
-          if (InputSystem) {
-            InputSystem.mouseTargetX = null;
-            InputSystem.pDown = false;
-          }
-          
-          paused = false;
-          pauseStartTime = 0;
-          
-          if (isCountdownActive) {
-            isCountdownActive = false;
-          }
-          
-          playBGM(true);
-        });
-      }
-      e.preventDefault();
-    }
+    if (e.key === " " && e.target.closest?.("button, a")) return;
+    if (phase === "playing") pauseGame();
+    else if (phase === "paused") beginCountdown();
+    else return;
+    e.preventDefault();
   });
-  
 
   if (btnStartPrologue) {
     btnStartPrologue.addEventListener("click", () => {
@@ -1778,106 +1439,50 @@
   
   const countdownEl = document.getElementById("countdown");
   
-  function startCountdown(callback) {
-    if (isCountdownActive) return;
-    isCountdownActive = true;
-    
-    if (InputSystem) {
-      InputSystem.mouseTargetX = null;
-      InputSystem.pDown = false;
-    }
-    
+  let countdownTimer;
+  let countdownOrigin;
+  function beginCountdown() {
+    if (overlay.hidden || !tutorialOverlay.hidden || document.hidden || !["menu", "paused", "over"].includes(phase)) return;
+    if (!muted) Game.Sound.unlock();
+    countdownOrigin = phase;
+    phase = "countdown";
+    hideOverlay();
     let count = 3;
-    const showCountdown = (num) => {
-      if (!countdownEl) return;
-      if (num > 0) {
-        countdownEl.textContent = `${num}`;
-        countdownEl.hidden = false;
-        countdownEl.style.opacity = "1";
-        countdownEl.style.animation = "none";
-        countdownEl.className = "countdown";
-        setTimeout(() => {
-          countdownEl.style.animation = "countdownPulse 1s ease-in-out";
-        }, 10);
-      } else {
-        countdownEl.textContent = "시작!";
-        countdownEl.hidden = false;
-        countdownEl.style.opacity = "1";
-        countdownEl.style.animation = "countdownPulse 0.5s ease-in-out";
-        countdownEl.className = "countdown countdown-start";
-      }
-    };
-    
-    const hideCountdown = () => {
-      if (!countdownEl) return;
-      countdownEl.style.opacity = "0";
-      setTimeout(() => {
-        if (countdownEl) {
-          countdownEl.hidden = true;
-          countdownEl.textContent = "";
-          countdownEl.className = "countdown";
-        }
-      }, 500);
-    };
-    
-    showCountdown(count);
-    count--;
-    
-    const countdownInterval = setInterval(() => {
-      if (gameOver || !paused) {
-        clearInterval(countdownInterval);
-        isCountdownActive = false;
-        hideCountdown();
+    function tick() {
+      if (document.hidden) return suspend();
+      if (count === 0) {
+        countdownEl.hidden = true;
+        if (countdownOrigin === "paused") resumeGame();
+        else startGame();
         return;
       }
-      
-      if (count > 0) {
-        showCountdown(count);
-        count--;
-      } else {
-        clearInterval(countdownInterval);
-        showCountdown(0);
-        setTimeout(() => {
-          hideCountdown();
-          isCountdownActive = false;
-          if (InputSystem) {
-            InputSystem.pDown = false;
-            InputSystem.mouseTargetX = null;
-          }
-          if (callback) callback();
-        }, 1000);
-      }
-    }, 1000);
-  }
-  
-  btnStart.addEventListener("click", () => {
-    if (paused && !gameOver) {
-      hideOverlay();
-      startCountdown(() => {
-        if (ItemSystem && ItemSystem.nextSpawnAt > 0) {
-          ItemSystem.nextSpawnAt = performance.now() + pausedSpawnOffset;
-          pausedSpawnOffset = 0;
-        }
-        
-        if (InputSystem) {
-          InputSystem.mouseTargetX = null;
-          InputSystem.pDown = false;
-        }
-        
-        paused = false;
-        pauseStartTime = 0;
-        
-        if (isCountdownActive) {
-          isCountdownActive = false;
-        }
-        
-        playBGM(true);
-      });
-      return;
+      countdownEl.textContent = String(count--);
+      countdownEl.hidden = false;
+      countdownTimer = setTimeout(tick, 1000);
     }
-    startGame();
+    tick();
+  }
+
+  function suspend() {
+    if (phase === "countdown") {
+      clearTimeout(countdownTimer);
+      countdownEl.hidden = true;
+      phase = countdownOrigin;
+      overlay.hidden = false;
+      overlay.style.display = "grid";
+    } else {
+      pauseGame();
+    }
+  }
+
+  btnStart.addEventListener("click", beginCountdown);
+  btnPause.addEventListener("click", pauseGame);
+  window.addEventListener("blur", suspend);
+  window.addEventListener("pagehide", suspend);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) suspend();
   });
-  
+
   // ============================================
   // 튜토리얼 페이지 관리
   // ============================================
@@ -2017,7 +1622,7 @@
       stockBoomName.textContent = '📈 미국 주식 떡상';
       const stockBoomDesc = document.createElement('span');
       stockBoomDesc.className = 'item-desc';
-      stockBoomDesc.textContent = '3.5초간 모든 화폐 가치가 골든바(50000원)로 변경, 세금/빚 아이템 제거';
+      stockBoomDesc.textContent = '3.5초간 현금이 5만원권으로 바뀝니다. 0.5초마다 추가로 나오는 지폐는 놓쳐도 생명이 줄지 않습니다.';
       stockBoomDiv.appendChild(stockBoomName);
       stockBoomDiv.appendChild(stockBoomDesc);
       tutorialBuffs.appendChild(stockBoomDiv);
@@ -2029,6 +1634,7 @@
   }
   
   function updateTutorialPage() {
+    tutorialOverlay.querySelector(".tutorial-pages").scrollTop = 0;
     // 모든 페이지 숨기기
     const pages = tutorialOverlay?.querySelectorAll('.tutorial-page');
     if (pages) {
@@ -2112,122 +1718,30 @@
     });
   }
   
-  btnPause.addEventListener("click", () => {
-    if (gameOver) return;
-    if (!paused) {
-      // 일시정지 시작
-      paused = true;
-      pauseStartTime = performance.now();
-      playBGM(false); // 일시정지 시 BGM 정지
-      showOverlay("PAUSED", "계속하려면 CONTINUE 버튼을 누르세요", "CONTINUE");
-      
-      // 아이템 스폰 타이머 일시정지: 일시정지 시작 시간을 기록하여 재개 시 보정
-      if (ItemSystem && ItemSystem.nextSpawnAt > 0) {
-        const remainingTime = ItemSystem.nextSpawnAt - pauseStartTime;
-        ItemSystem.nextSpawnAt = pauseStartTime; // 일시정지 시점으로 설정
-        pausedSpawnOffset = remainingTime; // 남은 시간 저장
-      }
-    }
-  });
-  
   btnMute.addEventListener("click", () => {
     muted = !muted;
+    btnMute.setAttribute("aria-pressed", String(muted));
     btnMute.textContent = muted ? "🔇" : "🔊";
     
-    // 모든 오디오 요소의 muted 상태 업데이트
-    ["sfx-catch", "sfx-penalty", "sfx-combo", "sfx-clear", "bgm"].forEach((id) => {
-      const el = $(id);
-      if (el) el.muted = muted;
-    });
-    
-    // BGM 제어
-    if (muted) {
-      playBGM(false);
-    } else if (!paused && !gameOver) {
-      playBGM(true);
-    }
+    Game.Sound.setMuted(muted);
   });
-  
-  function openTossApp(scheme, fallbackUrl = "https://toss.im") {
-    const isAndroid = /Android/i.test(navigator.userAgent);
-    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-    
-    popBanner("토스 앱 열기 중...", 2000);
-    
-    let appOpened = false;
-    const visibilityHandler = () => {
-      if (document.visibilityState === "hidden") {
-        appOpened = true;
-        document.removeEventListener("visibilitychange", visibilityHandler);
-      }
-    };
-    document.addEventListener("visibilitychange", visibilityHandler);
-    
-    if (isAndroid) {
-      const path = scheme.replace("toss://", "");
-      const fallback = encodeURIComponent(fallbackUrl || "https://toss.im");
-      const intentUrl = `intent://${path}#Intent;scheme=toss;package=com.vcnc.toss;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallback};end`;
-      
-      const iframe = document.createElement("iframe");
-      iframe.style.cssText = "position:absolute;width:0;height:0;border:0;opacity:0;";
-      iframe.src = intentUrl;
-      document.body.appendChild(iframe);
-      
-      setTimeout(() => {
-        if (iframe.parentNode) document.body.removeChild(iframe);
-        if (!appOpened && document.visibilityState === "visible") {
-          window.location.href = scheme;
-          setTimeout(() => {
-            if (!appOpened && document.visibilityState === "visible" && fallbackUrl) {
-              document.removeEventListener("visibilitychange", visibilityHandler);
-              window.location.href = fallbackUrl;
-            }
-          }, 1500);
-        } else {
-          document.removeEventListener("visibilitychange", visibilityHandler);
-        }
-      }, 1000);
-    } else if (isIOS) {
-      window.location.href = scheme;
-      setTimeout(() => {
-        if (!appOpened && document.visibilityState === "visible") {
-          document.removeEventListener("visibilitychange", visibilityHandler);
-          const userChoice = confirm("토스 앱이 설치되어 있지 않습니다.\n앱스토어로 이동하시겠습니까?");
-          if (userChoice) {
-            window.open("https://apps.apple.com/kr/app/toss/id839333328", "_blank");
-          } else if (fallbackUrl) {
-            window.location.href = fallbackUrl;
-          }
-        } else {
-          document.removeEventListener("visibilitychange", visibilityHandler);
-        }
-      }, 2000);
-    } else {
-      window.location.href = scheme;
-      setTimeout(() => {
-        document.removeEventListener("visibilitychange", visibilityHandler);
-        if (fallbackUrl && document.visibilityState === "visible") {
-          const shouldOpen = confirm("토스 앱이 필요합니다.\n웹 브라우저로 이동하시겠습니까?");
-          if (shouldOpen) window.open(fallbackUrl, "_blank");
-        }
-      }, 1500);
-    }
-  }
 
   btnShare.addEventListener("click", async () => {
-    const text = `머니 캐쳐 점수 ${score}점! 도전해보세요! 🎮`;
+    if (phase === "playing") pauseGame();
+    const text = score ? `머니 캐쳐에서 ${score.toLocaleString("ko-KR")}원을 모았어요! 내 기록에 도전해 보세요.` :
+      "머니 캐쳐에서 떨어지는 돈을 받고 세금과 빚을 피하세요!";
     try {
-      if (navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      if (navigator.share) {
         await navigator.share({ 
           text,
-          url: window.location.href,
+          url: PRODUCTION_URL,
           title: "머니 캐쳐"
         });
       } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`${text} ${window.location.href}`);
+        await navigator.clipboard.writeText(`${text} ${PRODUCTION_URL}`);
         popBanner("링크 복사됨! ✨");
       } else {
-        const shareText = `${text} ${window.location.href}`;
+        const shareText = `${text} ${PRODUCTION_URL}`;
         const textarea = document.createElement("textarea");
         textarea.value = shareText;
         textarea.style.position = "fixed";
@@ -2235,7 +1749,7 @@
         document.body.appendChild(textarea);
         textarea.select();
         try {
-          document.execCommand("copy");
+          if (!document.execCommand("copy")) throw new Error("copy failed");
           popBanner("링크 복사됨! ✨");
         } catch (err) {
           popBanner("수동으로 복사해주세요");
@@ -2247,7 +1761,7 @@
         console.warn("공유 실패:", err);
         try {
           if (navigator.clipboard) {
-            await navigator.clipboard.writeText(`${text} ${window.location.href}`);
+            await navigator.clipboard.writeText(`${text} ${PRODUCTION_URL}`);
             popBanner("링크 복사됨! ✨");
           }
         } catch (clipErr) {
@@ -2257,40 +1771,6 @@
     }
   });
   
-  btnReport.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    openTossApp("toss://asset-report", "https://toss.im/asset");
-  });
-
-  // ============================================
-  // 오디오 사전 로드 및 준비
-  // ============================================
-  function preloadAudio() {
-    const audioIds = ["sfx-catch", "sfx-penalty", "sfx-combo", "sfx-clear"];
-    audioIds.forEach(id => {
-      const audio = $(id);
-      if (audio) {
-        // 오디오를 미리 로드하여 재생 지연 최소화
-        audio.load();
-        // 일부 브라우저에서 오디오가 준비될 때까지 대기
-        if (audio.readyState < 2) {
-          audio.addEventListener('canplay', () => {
-            // 오디오가 준비되면 currentTime을 0.1초로 설정하여 앞부분 빈 공간 건너뛰기 준비
-            audio.currentTime = 0.1;
-          }, { once: true });
-        }
-      }
-    });
-  }
-  
-  // 페이지 로드 시 오디오 사전 로드
-  if (document.readyState === "loading") {
-    window.addEventListener("load", preloadAudio, { once: true });
-  } else {
-    preloadAudio();
-  }
-
   // ============================================
   // 초기화
   // ============================================
@@ -2313,10 +1793,11 @@
     overlay.style.display = "none";
   }
   
+  updateHud();
   requestAnimationFrame(loop);
 
   // 관리자 모드 (로컬 개발 환경에서만 사용 가능)
-  if (!isProduction) {
+  if (isLocal) {
     window.enableAdminMode = function() {
       adminMode.enabled = true;
       adminMode.infiniteLives = true;
@@ -2336,10 +1817,10 @@
     };
   }
 
-  window.Game.paused = () => paused;
-  window.Game.gameOver = () => gameOver;
-  window.Game.isCountdownActive = () => isCountdownActive;
-  window.Game.getMeetingCallStopped = () => meetingCallStopped;
-  window.Game.getMeetingCallNextStop = () => meetingCallNextTime;
-  window.Game.getSubscriptionBombNextCharge = () => subscriptionBombNextCharge;
+  Game.paused = () => phase !== "playing";
+  Game.gameOver = () => phase === "over";
+  Game.isCountdownActive = () => phase === "countdown";
+  Game.getMeetingCallStopped = getMeetingCallStopped;
+  Game.getMeetingCallNextStop = getMeetingCallNextStop;
+  Game.getSubscriptionBombNextCharge = getSubscriptionBombNextCharge;
 })();

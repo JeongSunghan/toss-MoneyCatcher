@@ -5,14 +5,12 @@
   
   Game.AgentSystem = {
     agent: {
-      x: 180,
-      y: 462,
+      x: Game.config.WORLD_WIDTH / 2,
+      y: Game.config.WORLD_HEIGHT - 58,
       w: 76,
       h: 32,
-      speed: 2.0,
       vx: 0,
       face: 1,
-      anim: { kind: "idle", t: 0, frame: 0 },
     },
     
     init(world) {
@@ -20,32 +18,23 @@
       this.agent.y = world.h - 58;
       this.agent.vx = 0;
       this.agent.face = 1;
-      this.agent.anim = { kind: "idle", t: 0, frame: 0 };
     },
     
-    updatePosition(targetX, world, speedMultiplier = 1.0) {
+    updatePosition(input, world, multiplier, dt) {
       const agent = this.agent;
-      const clamped = Math.max(agent.w / 2, Math.min(world.w - agent.w / 2, targetX));
-      const distance = clamped - agent.x;
-      const absDistance = Math.abs(distance);
-      
-      let lerpFactor = 0.85;
-      if (absDistance > 60) lerpFactor = 0.95;
-      else if (absDistance > 30) lerpFactor = 0.90;
-      else if (absDistance > 10) lerpFactor = 0.85;
-      
-      agent.x += distance * lerpFactor * speedMultiplier;
-      agent.vx = distance * speedMultiplier;
-      
-      if (Math.abs(agent.vx) > 0.1) {
-        agent.face = agent.vx > 0 ? 1 : -1;
+      const before = agent.x;
+      const frames = dt * 60 / 1000;
+      if (input.mouseTargetX !== null) {
+        const follow = 1 - Math.pow(0.15, frames * multiplier);
+        agent.x += (input.mouseTargetX - agent.x) * follow;
+      } else {
+        agent.x += input.direction() * Game.config.KEYBOARD_SPEED * multiplier * dt / 1000;
       }
+      agent.x = Math.max(agent.w / 2, Math.min(world.w - agent.w / 2, agent.x));
+      agent.vx = dt > 0 ? (agent.x - before) / frames : 0;
+      if (Math.abs(agent.vx) > 0.1) agent.face = Math.sign(agent.vx);
     },
-    
-    updateInertia() {
-      this.agent.vx *= 0.80;
-    },
-    
+
     hitAgent(c) {
       const agent = this.agent;
       const rx = agent.x - agent.w / 2;
@@ -63,8 +52,7 @@
     },
     
     /**
-     * 캐릭터 fallback 렌더링
-     * 이미지가 로드되지 않았을 때 픽셀 아트 스타일로 그립니다.
+     * 외부 이미지 없이 픽셀 캐릭터를 그립니다.
      * @param {CanvasRenderingContext2D} ctx - 캔버스 컨텍스트
      * @param {number} x - 렌더링 X 좌표
      * @param {number} y - 렌더링 Y 좌표
@@ -73,7 +61,7 @@
      * @param {boolean} isRunning - 달리기 여부
      * @param {number} faceDir - 방향 (1: 오른쪽, -1: 왼쪽)
      */
-    drawCutePixelAgentFallback(ctx, x, y, size, frame, isRunning, faceDir) {
+    drawPixelAgent(ctx, x, y, size, frame, isRunning, faceDir) {
       ctx.save();
       ctx.translate(x, y);
     
@@ -194,53 +182,20 @@
       ctx.restore();
     },
     
-    /**
-     * 캐릭터 스프라이트 렌더링
-     * 이미지가 있으면 스프라이트 시트에서 그리고, 없으면 fallback을 사용합니다.
-     * @param {CanvasRenderingContext2D} ctx - 캔버스 컨텍스트
-     * @param {HTMLCanvasElement} cvs - 캔버스 요소
-     * @param {Object} world - 게임 월드 정보
-     * @param {Object} IMG - 이미지 객체
-     */
-    drawAgentSprite(ctx, cvs, world, IMG) {
+    drawAgentSprite(ctx, cvs, world) {
       const agent = this.agent;
       const moving = Math.abs(agent.vx) > 0.15;
-      const kind = moving ? "run" : "idle";
-      
-      // 애니메이션 상태 변경 시 리셋
-      if (agent.anim.kind !== kind) {
-        agent.anim.kind = kind;
-        agent.anim.t = 0;
-        agent.anim.frame = 0;
-      }
-
-      // 스프라이트 시트 정보
-      const sheet = kind === "run" ? IMG.agent_run : IMG.agent_idle;
-      const frames = kind === "run" ? 4 : 2;
-      const fw = 64, fh = 64;
-      const fps = kind === "run" ? 12 : 4;
-
-      // 프레임 업데이트
-      agent.anim.t += 1;
-      if (agent.anim.t >= 60 / fps) {
-        agent.anim.t = 0;
-        agent.anim.frame = (agent.anim.frame + 1) % frames;
-      }
-      const sx = agent.anim.frame * fw;
-      const sy = 0;
+      const frame = Math.floor(Game.elapsedMs() * (moving ? 12 : 4) / 1000) % (moving ? 4 : 2);
 
       // 월드 좌표를 화면 좌표로 변환
-      const rect = cvs.getBoundingClientRect();
-      const displayWidth = rect.width;
-      const displayHeight = rect.height;
+      const displayWidth = cvs.clientWidth;
+      const displayHeight = cvs.clientHeight;
       const s = world.scale;
       const ox = (displayWidth - world.w * s) / 2;
       const oy = (displayHeight - world.h * s) / 2;
       const px = ox + agent.x * s;
       const py = oy + agent.y * s;
-      const scale = 1.25;
-      const dw = fw * s * scale;
-      const dh = fh * s * scale;
+      const dw = 80 * s;
 
       ctx.save();
       // 모바일 최적화: 그림자 효과 줄이기
@@ -252,19 +207,7 @@
         ctx.shadowOffsetY = 2;
       }
       
-      // 이미지가 로드되었으면 스프라이트 시트 사용
-      if (sheet && sheet.complete && sheet.naturalWidth > 0) {
-        // 방향에 따라 좌우 반전
-        if (agent.face < 0) {
-          ctx.translate(px, py);
-          ctx.scale(-1, 1);
-          ctx.translate(-px, -py);
-        }
-        ctx.drawImage(sheet, sx, sy, fw, fh, px - dw / 2, py - dh / 2 - 8 * s, dw, dh);
-      } else {
-        // 이미지 미로드 시 fallback 렌더링
-        this.drawCutePixelAgentFallback(ctx, px, py - 8 * s, dw, agent.anim.frame, moving, agent.face);
-      }
+      this.drawPixelAgent(ctx, px, py - 8 * s, dw, frame, moving, agent.face);
       ctx.restore();
     },
   };
