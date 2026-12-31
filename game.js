@@ -214,6 +214,7 @@
   // 게임 상태
   // ============================================
   const playerStats = Game.StatsSystem.init();
+  Game.Hub.init(playerStats);
   let highScore = playerStats.bestScore;
 
   // 방문과 시작은 중도 종료한 판도 포함한다. 완료 기록과 별도로 집계한다.
@@ -372,7 +373,8 @@
     try { navigator.vibrate?.(ms); } catch {}
   }
   function shake(amp = 6, ms = 180) {
-    world.shakeAmp = amp;
+    if (Game.FX.reduced) return;
+    world.shakeAmp = amp * 0.4;
     world.shakeT = elapsed + ms;
   }
   function popBanner(text, ms = 1500, priority = 0) {
@@ -398,16 +400,23 @@
     const statsKey = {
       [ITEM.BUFF_GOLDEN_TIME]: "earlyLeave",
       [ITEM.BUFF_MAGNET]: "magnet",
+      [ITEM.BUFF_INSURANCE]: "insurance",
       [ITEM.BUFF_STOCK_BOOM]: "stockBoom",
     }[type] || type;
     itemsCollectedThisGame[statsKey] = (itemsCollectedThisGame[statsKey] || 0) + 1;
 
     // 버프 아이템 처리
+    if (type === ITEM.BUFF_INSURANCE) {
+      BuffSystem.activateBuff(BUFFS.INSURANCE, 8000);
+      popBanner("안심 보험 · 8초 안에 세금이나 빚 1회 방어", 1400);
+      playSound("sfx-catch");
+      return;
+    }
     if (type === ITEM.BUFF_GOLDEN_TIME) {
       // 조기퇴근: 생명력 회복/보너스 목숨
       const maxHearts = MAX_HEARTS;
       if (hearts < maxHearts) {
-        hearts = maxHearts;
+        hearts = Math.min(maxHearts, hearts + 2);
         updateHearts();
         popBanner("🏃 조기퇴근! 생명력 회복!", 2000);
       } else {
@@ -436,9 +445,7 @@
           const d = currentDrops[i];
           if (d && d.alive) {
             // 현금 아이템인 경우 (세금/빚 제외)
-            if (d.type !== ITEM.TAX && d.type !== ITEM.DEBT && 
-                d.type !== ITEM.BUFF_GOLDEN_TIME && d.type !== ITEM.BUFF_MAGNET && 
-                d.type !== ITEM.BUFF_STOCK_BOOM) {
+            if (d.type.startsWith("cash")) {
               d.type = ITEM.CASH50000; // 모든 현금을 5만원으로 변경
             }
           }
@@ -448,6 +455,11 @@
     }
     
     if (type === ITEM.TAX || type === ITEM.DEBT) {
+      if (BuffSystem.consume(BUFFS.INSURANCE)) {
+        Game.FX.label(item.x, item.y, "방어!", "#94fff0");
+        playSound("sfx-catch");
+        return;
+      }
       if (ComboSystem?.comboCount > 0) {
         resetCombo();
         popBanner("콤보 초기화!");
@@ -485,6 +497,7 @@
         }
       }
       
+      Game.FX.label(item.x, item.y, itemScore ? "-" + itemScore.toLocaleString("ko-KR") : "차감 0", "#ffaaa2");
       score = Math.max(0, score - itemScore); // 점수는 0 이하로 내려가지 않음
       vibrate(40);
       shake(8, 200);
@@ -544,6 +557,7 @@
       }
       
       score += itemScore;
+      Game.FX.label(item.x, item.y, "+" + itemScore.toLocaleString("ko-KR"), "#ffec84");
       playSound("sfx-catch", 1.0); // + 아이템 수집 사운드 (볼륨 최대)
       checkLevelUp();
     }
@@ -582,7 +596,7 @@
       playSound("sfx-clear", 0.8); // 레벨업 사운드
 
       // 레벨업 플래시 효과
-      if (Game.UISystem && Game.UISystem.triggerLevelUpFlash) {
+      if (!Game.FX.reduced && Game.UISystem?.triggerLevelUpFlash) {
         Game.UISystem.triggerLevelUpFlash();
       }
       
@@ -607,7 +621,8 @@
   function activateRandomDebuff() {
     // FEVER 타임 중에는 디버프 생성 안 함
     if (isFeverTime()) return;
-    const debuffTypes = Object.values(DEBUFFS);
+    const late = [DEBUFFS.PANIC_SELL, DEBUFFS.MEETING_CALL, DEBUFFS.FOMO_SYNDROME];
+    const debuffTypes = Object.values(DEBUFFS).filter(type => levelIndex >= 3 || !late.includes(type));
     const currentDebuffs = getActiveDebuffs();
     const availableDebuffs = debuffTypes.filter(type => 
       !currentDebuffs.some(d => d.type === type)
@@ -800,6 +815,7 @@
       buffDiv.className = 'buff-item';
       
       let icon = '';
+      if (buff.type === BUFFS.INSURANCE) icon = "보험";
       if (buff.type === BUFFS.EARLY_LEAVE) icon = '🏃';
       else if (buff.type === BUFFS.MAGNET) icon = '🧲';
       else if (buff.type === BUFFS.STOCK_BOOM) icon = '📈';
@@ -879,7 +895,10 @@
     const dt = prev === null ? 0 : Math.max(0, Math.min(ts - prev, 100));
     prev = ts;
     if (phase === "playing") {
+      const stage = Game.config.stageAt(elapsed);
       elapsed += dt;
+      const current = Game.config.stageAt(elapsed);
+      if (stage !== current) popBanner(current.name + " 진입!", 1200);
       const deltaTime = dt / 1000;
       if (!getMeetingCallStopped()) {
         let speed = hasDebuff(DEBUFFS.COFFEE_SHORTAGE) ? 0.7 : 1;
@@ -990,7 +1009,9 @@
 
       if (elapsed >= ItemSystem.nextSpawnAt) {
         spawnOne();
-        ItemSystem.nextSpawnAt = elapsed + LV[levelIndex].spawn * (0.92 + Math.random() * 0.16);
+        const interval = Game.config.spawnDelay(levelIndex + 1, elapsed, ItemSystem.spawned,
+          hasDebuff(DEBUFFS.DEADLINE));
+        ItemSystem.nextSpawnAt = elapsed + interval * (0.96 + Math.random() * 0.08);
       }
 
       // 아이템 물리 업데이트
@@ -1142,6 +1163,8 @@
   // ============================================
   function startGame() {
     starts = countEvent("mc.starts");
+    Game.FX.reset();
+    Game.Hub.start();
     track("game_start");
     levelIndex = 0;
     score = 0;
@@ -1252,10 +1275,13 @@
     const survivalTime = elapsed / 1000;
     const finalMaxCombo = Math.max(maxComboReached, getComboCount() || 0);
     const isNewRecord = score > highScore;
+    const previous = { ...playerStats.achievements };
     const saved = Game.StatsSystem.recordGame(playerStats, {
       score, maxCombo: finalMaxCombo, level: levelIndex + 1,
       survivalTime, itemsCollected: itemsCollectedThisGame,
     });
+    const progress = Game.Hub.finish({ score, combo: finalMaxCombo, time: survivalTime,
+      items: itemsCollectedThisGame, previous });
     highScore = playerStats.bestScore;
     track("game_over");
     updateHud();
@@ -1274,6 +1300,7 @@
       titleDiv.style.fontSize = 'clamp(13px, 3.2vw, 17px)';
       titleDiv.textContent = '📊 플레이 결과';
       ovStats.appendChild(titleDiv);
+      ovStats.appendChild(progress);
       
       if (!saved) {
         const warning = document.createElement("div");
@@ -1409,7 +1436,7 @@
   }
 
   window.addEventListener("keydown", e => {
-    if (e.repeat || !["Escape", " "].includes(e.key)) return;
+    if ($("hub").open || e.repeat || !["Escape", " "].includes(e.key)) return;
     if (!tutorialOverlay.hidden) {
       if (e.key === "Escape") btnCloseTutorial.click();
       return;
@@ -1619,11 +1646,16 @@
       earlyLeaveName.textContent = '🏃 조기퇴근';
       const earlyLeaveDesc = document.createElement('span');
       earlyLeaveDesc.className = 'item-desc';
-      earlyLeaveDesc.textContent = '생명력 회복 (최대 5개). 생명력이 최대일 경우 보너스 목숨 +1';
+      earlyLeaveDesc.textContent = '하트 2개 회복 (최대 5개). 가득 차면 보너스 하트 1개';
       earlyLeaveDiv.appendChild(earlyLeaveName);
       earlyLeaveDiv.appendChild(earlyLeaveDesc);
       tutorialBuffs.appendChild(earlyLeaveDiv);
       
+      const insurance = document.createElement("div");
+      insurance.className = "tutorial-item";
+      insurance.textContent = "안심 보험 · 8초간 세금 또는 빚 1회 방어. 콤보도 지켜 줍니다.";
+      tutorialBuffs.appendChild(insurance);
+
       // 자석 버프
       const magnetDiv = document.createElement('div');
       magnetDiv.className = 'tutorial-item';

@@ -30,6 +30,18 @@ def play(browser, url, mobile=False, blocked=False):
     page.goto(url)
     page.set_default_timeout(7000)
     page.click("#btn-start-prologue")
+    page.click('#overlay [data-view="daily"]')
+    assert page.locator("#hub progress").count() == 3
+    page.click('#hub [data-view="badges"]')
+    assert page.locator("#hub .entry").count() == 14
+    page.click('#hub [data-view="look"]')
+    page.click('#hub button:has-text("고양이 대리")')
+    page.click('#hub button:has-text("민트")')
+    assert page.evaluate("Game.Hub.cat && Game.Hub.suit === 'mint'")
+    if mobile:
+        page.click('#hub button:has-text("효과 줄이기")')
+        assert page.evaluate("Game.FX.reduced")
+    page.click("#close-hub")
     page.click("#btn-tutorial")
     page.click("#btn-tutorial-next")
     page.click("#btn-close-tutorial")
@@ -74,6 +86,13 @@ def play(browser, url, mobile=False, blocked=False):
     # Verify the normal catch before starting the buff. A 50,000 won catch
     # would level up and trigger a random debuff before the result assertion.
     page.wait_for_function("Game.ComboSystem.comboCount === 1")
+    for kind in ["buff_insurance", "tax"]:
+        page.evaluate("""type => Game.ItemSystem.drops.push({
+            x: Game.AgentSystem.agent.x, y: 460, vy: 0, r: 18, alive: true, type
+        })""", kind)
+        page.wait_for_function("type => !Game.ItemSystem.drops.some(d => d.type === type)", arg=kind)
+        assert page.evaluate("Game.BuffSystem.hasBuff(Game.BUFFS.INSURANCE)") == (kind == "buff_insurance")
+    assert page.evaluate("Game.ComboSystem.comboCount === 1")
     page.evaluate("Game.ItemSystem.nextSpawnAt = Game.elapsedMs() + 400")
     page.evaluate("""() => {
         Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
@@ -120,6 +139,9 @@ def play(browser, url, mobile=False, blocked=False):
     })""")
     result = page.inner_text("#ov-stats")
     assert "생존 시간" in result and "총 플레이: 1게임" in result, result
+    page.click('#overlay [data-view="local"]')
+    assert "100원" in page.inner_text("#hub-content")
+    page.click("#close-hub")
     if blocked:
         assert "저장할 수 없어" in result
     else:
@@ -141,6 +163,8 @@ def play(browser, url, mobile=False, blocked=False):
     if not blocked:
         page.reload()
         assert "100" in page.inner_text("#hi")
+        assert page.evaluate("Game.Hub.cat && Game.Hub.suit === 'mint'")
+        assert page.evaluate("JSON.parse(localStorage.getItem('mc.season')).rows[0].score === 100")
     assert not errors, errors
     print("PASS", page.viewport_size, "storage blocked" if blocked else "recovered storage")
     page.close()

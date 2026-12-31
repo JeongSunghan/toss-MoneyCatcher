@@ -89,6 +89,21 @@
       debt: 0,           // 빚 (퍼센트 차감으로 처리)
     },
     
+    // 점수가 오르지 않는 판에도 생존 시간에 따라 압박이 조금씩 증가한다.
+    stages: [
+      { at: 0, name: "출근길", pace: 1 },
+      { at: 30000, name: "노을 대교", pace: 1.05 },
+      { at: 70000, name: "심야 금융가", pace: 1.10 },
+    ],
+    stageAt(ms) {
+      return this.stages.reduce((stage, next) => ms >= next.at ? next : stage);
+    },
+    spawnDelay(level, elapsed, count, rush) {
+      if (count < this.INTRO_DROPS) return 850;
+      const interval = level === 1 ? 770 : Game.LEVELS[level - 1].spawn;
+      return Math.max(340, interval / this.stageAt(elapsed).pace * (rush ? 0.88 : 1));
+    },
+
     // 아이템별 색상
     COLOR: {
       cash10: "#D4AF37",     // 금색
@@ -103,6 +118,7 @@
       debt: "#8B6F47",      // 갈색
       // 버프 아이템 색상
       buff_golden_time: "#FFD700",    // 골든타임: 금색
+      buff_insurance: "#26BBA8",
       buff_magnet: "#4ECDC4",         // 자석: 청록색
       buff_stock_boom: "#FF1493",     // 미국 주식 떡상: 핑크
     },
@@ -121,6 +137,7 @@
       debt: "DEBT",
       // 버프 아이템 라벨
       buff_golden_time: "🏃",  // 조기퇴근
+      buff_insurance: "보호",
       buff_magnet: "🧲",
       buff_stock_boom: "📈",
     },
@@ -193,6 +210,7 @@
     DEBT: "debt",
     // 버프 아이템
     BUFF_GOLDEN_TIME: "buff_golden_time",      // 골든타임
+    BUFF_INSURANCE: "buff_insurance",
     BUFF_MAGNET: "buff_magnet",                // 자석
     BUFF_STOCK_BOOM: "buff_stock_boom",        // 미국 주식 떡상
   };

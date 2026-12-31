@@ -19,3 +19,5 @@ jobs:
           persist-credentials: false
       - run: python3 -m pip install playwright==1.55.0
       - run: python3 tests/browser.py
+      - run: docker run --detach --name mc-redis redis:7-alpine
+      - run: node tests/weekly.js

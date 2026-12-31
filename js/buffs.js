@@ -14,6 +14,7 @@
   // ============================================
   Game.BUFFS = {
     EARLY_LEAVE: "early_leave",        // 조기퇴근: 생명력 회복/보너스 목숨
+    INSURANCE: "insurance",
     MAGNET: "magnet",                  // 자석: 5초간 +아이템만 자동 수집
     STOCK_BOOM: "stock_boom",          // 미국 주식 떡상: 3.5초간 5만원권 추가 생성
   };
@@ -51,6 +52,12 @@
         }
       }
       this.activeBuffs = this.activeBuffs.filter(buff => buff.endTime > now);
+    },
+
+    consume(type) {
+      if (!this.hasBuff(type)) return false;
+      this.activeBuffs = this.activeBuffs.filter(buff => buff.type !== type);
+      return true;
     },
 
     hasBuff(type) {

@@ -66,10 +66,11 @@
       ctx.translate(x, y);
     
       // 캐릭터 색상 팔레트
+      const cat = Game.Hub.cat;
       const colors = {
-        skin: "#FFDBAC",
-        hair: "#4A4A4A",
-        suit: "#1A1A1A",
+        skin: cat ? "#f4ba67" : "#FFDBAC",
+        hair: cat ? "#b66535" : "#353247",
+        suit: {navy:"#14213d", mint:"#008577", gold:"#e4a220"}[Game.Hub.suit],
         shirt: "#FFFFFF",
         tie: "#8B0000",
         shoe: "#2C2C2C",
@@ -153,6 +154,25 @@
       ctx.fillStyle = colors.skin;
       ctx.fillRect(-8 * scale, -12 * scale, 16 * scale, 14 * scale);
       
+      if (cat) {
+        const pixel = (x,y,w,h,c) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(x*scale,y*scale,w*scale,h*scale);
+        };
+        for (const x of [-8,3]) {
+          pixel(x,-22,5,5,colors.hair);
+          pixel(x+1,-21,3,3,"#ffb19c");
+        }
+        pixel(-2,-16,4,5,colors.skin);
+        pixel(-1,-6,2,2,"#70392f");
+        pixel(-11,-5,5,1,"#49303c");
+        pixel(6,-5,5,1,"#49303c");
+        pixel(-11,-2,5,1,"#49303c");
+        pixel(6,-2,5,1,"#49303c");
+        pixel(-14,11,6,3,colors.hair);
+        pixel(-15,6,3,7,colors.hair);
+      }
+
       // 눈 (깜빡임 효과)
       const blink = frame % 20 < 18 || isRunning;
       if (blink) {

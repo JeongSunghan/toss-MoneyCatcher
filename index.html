@@ -50,7 +50,7 @@
       font-display: swap; /* 폰트 로딩 최적화 */
     }
   </style>
-  <link rel="stylesheet" href="style.css?v=1.0.1" />
+  <link rel="stylesheet" href="style.css?v=1.1.0" />
 </head>
 <body>
   <header class="topbar" role="banner">
@@ -195,6 +195,12 @@
         <div class="row">
           <button id="btn-tutorial" class="ghost" aria-label="튜토리얼 보기">TUTORIAL</button>
         </div>
+        <div class="hub-nav">
+          <button class="ghost" data-view="daily">오늘 미션</button>
+          <button class="ghost" data-view="badges">업적</button>
+          <button class="ghost" data-view="look">꾸미기</button>
+          <button class="ghost" data-view="local">주간 랭킹</button>
+        </div>
         <div class="row small"><span>세금과 빚은 피하세요. 돈을 놓치면 하트가 줄어요.</span></div>
       </div>
     </div>
@@ -211,7 +217,7 @@
               <p><strong>게임 방법:</strong></p>
               <ul>
                 <li>화면을 누르거나 드래그해서 이동하세요. PC에서는 ← → 또는 A, D 키를 사용하세요.</li>
-                <li>첫 세 개는 모두 돈입니다. 떨어지는 위치로 이동해 받으세요.</li>
+                <li>첫 세 개는 모두 돈입니다. 30초에 노을 대교, 70초에 심야 금융가로 넘어가며 빨라집니다.</li>
                 <li>세금(TAX)과 빚(DEBT)을 받으면 돈이 깎이고 콤보가 끊깁니다.</li>
                 <li>기본 3초 안에 다음 돈을 받으면 콤보가 쌓입니다.</li>
                 <li>Ⅱ 버튼이나 스페이스바로 일시정지할 수 있습니다.</li>
@@ -253,20 +259,37 @@
     </div>
   </main>
 
+  <dialog id="hub" aria-labelledby="hub-title">
+    <header><h2 id="hub-title">머니 캐쳐</h2><button id="close-hub" class="ghost">닫기</button></header>
+    <nav class="hub-nav" aria-label="기록과 설정">
+      <button data-view="daily">미션</button>
+      <button data-view="badges">업적</button>
+      <button data-view="look">꾸미기</button>
+      <button data-view="local">기기</button>
+      <button data-view="online">온라인</button>
+    </nav>
+    <section id="hub-content"></section>
+  </dialog>
+
   <!-- 모듈 스크립트 (의존성 순서대로 로드) -->
-  <script src="js/config.js?v=1.0.0" defer></script>
-  <script src="js/debuffs.js?v=1.0.0" defer></script>
-  <script src="js/buffs.js?v=1.0.0" defer></script>
-  <script src="js/items.js?v=1.0.0" defer></script>
-  <script src="js/combo.js?v=1.0.0" defer></script>
-  <script src="js/agent.js?v=1.0.0" defer></script>
-  <script src="js/input.js?v=1.0.0" defer></script>
-  <script src="js/render.js?v=1.0.0" defer></script>
-  <script src="js/ui.js?v=1.0.0" defer></script>
-  <script src="js/sound.js?v=1.0.0" defer></script>
-  <script src="js/stats.js?v=1.0.0" defer></script>
+  <script src="js/config.js?v=1.1.0" defer></script>
+  <script src="js/debuffs.js?v=1.1.0" defer></script>
+  <script src="js/buffs.js?v=1.1.0" defer></script>
+  <script src="js/items.js?v=1.1.0" defer></script>
+  <script src="js/combo.js?v=1.1.0" defer></script>
+  <script src="js/agent.js?v=1.1.0" defer></script>
+  <script src="js/input.js?v=1.1.0" defer></script>
+  <script src="js/render.js?v=1.1.0" defer></script>
+  <script src="js/ui.js?v=1.1.0" defer></script>
+  <script src="js/sound.js?v=1.1.0" defer></script>
+  <script src="js/stats.js?v=1.1.0" defer></script>
+
+  <script src="js/calendar.js?v=1.1.0" defer></script>
+  <script src="js/weekly.js?v=1.1.0" defer></script>
+  <script src="js/fx.js?v=1.1.0" defer></script>
+  <script src="js/hub.js?v=1.1.0" defer></script>
 
   <!-- 메인 게임 스크립트 -->
-  <script src="game.js?v=1.0.2" defer></script>
+  <script src="game.js?v=1.1.0" defer></script>
 </body>
 </html>

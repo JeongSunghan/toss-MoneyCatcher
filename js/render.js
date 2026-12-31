@@ -6,30 +6,11 @@
 
   window.Game = window.Game || {};
 
-  let cachedGradient = null;
-  let cachedGradientHeight = 0;
-
   Game.RenderSystem = {
     clear(ctx, cvs) {
       const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
       const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    },
-
-    drawBackground(ctx, cvs) {
-      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
-      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
-
-      if (!cachedGradient || cachedGradientHeight !== canvasHeight) {
-        cachedGradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
-        cachedGradient.addColorStop(0, "#87CEEB");
-        cachedGradient.addColorStop(0.5, "#5C94FC");
-        cachedGradient.addColorStop(1, "#4A7BC8");
-        cachedGradientHeight = canvasHeight;
-      }
-
-      ctx.fillStyle = cachedGradient;
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
     },
 
     drawImageOrCircle(ctx, cvs, world, img, x, y, r, fallbackColor, label, type) {
@@ -86,6 +67,7 @@
           ctx.restore();
         }
       } else {
+        ctx.save();
         ctx.beginPath();
         ctx.fillStyle = fallbackColor;
         ctx.shadowColor = "rgba(0, 0, 0, 0.3)";
@@ -99,6 +81,7 @@
         ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
         ctx.shadowBlur = 2;
         ctx.fillText(label, cx, cy);
+        ctx.restore();
       }
     },
 
@@ -119,8 +102,6 @@
         ox = (displayWidth - world.w * s) / 2,
         oy = (displayHeight - world.h * s) / 2;
 
-      const isMobile = window.innerWidth <= 768;
-
       ctx.save();
       for (const p of particles) {
         if (!p.active) continue;
@@ -129,25 +110,10 @@
           py = oy + p.y * s;
         ctx.globalAlpha = p.life;
         ctx.fillStyle = p.color;
-        if (!isMobile) {
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 8;
-        }
-        ctx.beginPath();
-        ctx.arc(px, py, p.size * s, 0, Math.PI * 2);
-        ctx.fill();
+        const size = Math.max(1,Math.round(p.size * s * p.life));
+        ctx.fillRect(Math.round(px), Math.round(py), size, size);
       }
       ctx.restore();
-    },
-
-    applyFeverTimeEffect(ctx) {
-      ctx.shadowColor = "#FF0000";
-      ctx.shadowBlur = 20;
-      ctx.filter = "brightness(1.2)";
-    },
-
-    applyBurnoutEffect(ctx) {
-      ctx.filter = "grayscale(100%)";
     },
 
     drawOvertimeModeOverlay(ctx, cvs) {
@@ -167,15 +133,9 @@
       for (let i = 0; i < 5; i++) {
         const x = (canvasWidth / 6) * (i + 1);
         const width = canvasWidth / 10;
-        const height = overlayHeight * (0.5 + Math.random() * 0.5);
+        const height = overlayHeight * (0.5 + ((i * 13) % 7) / 14);
         ctx.fillRect(x - width / 2, canvasHeight - height, width, height);
       }
-    },
-
-    applyGoldenTimeEffect(ctx) {
-      ctx.shadowColor = "#FFD700";
-      ctx.shadowBlur = 15;
-      ctx.filter = "brightness(1.3) saturate(1.5)";
     },
 
     drawMagnetRange(ctx, cvs, world, agent) {
@@ -199,7 +159,7 @@
       const iconX = px;
 
       const time = Game.elapsedMs() / 1000;
-      const pulseScale = 1.0 + Math.sin(time * 3) * 0.1;
+      const pulseScale = Game.FX.reduced ? 1 : 1.0 + Math.sin(time * 3) * 0.1;
       const fontSize = 24 * pulseScale * s;
 
       ctx.font = `${fontSize}px Arial`;
@@ -214,21 +174,6 @@
       ctx.restore();
     },
 
-    applyStockBoomEffect(ctx, cvs) {
-      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
-      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
-      const time = Game.elapsedMs() / 100;
-
-      const gradient = ctx.createLinearGradient(0, 0, canvasWidth, canvasHeight);
-      const hue = (time * 10) % 360;
-      gradient.addColorStop(0, `hsla(${hue}, 70%, 60%, 0.2)`);
-      gradient.addColorStop(0.5, `hsla(${(hue + 60) % 360}, 70%, 60%, 0.2)`);
-      gradient.addColorStop(1, `hsla(${(hue + 120) % 360}, 70%, 60%, 0.2)`);
-
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-    },
-
     render(ctx, cvs, world, state) {
       const {
         IMG, COLOR, LABEL, ITEM,
@@ -238,10 +183,10 @@
       } = state;
 
       this.clear(ctx, cvs);
-      this.drawBackground(ctx, cvs);
+      Game.FX.background(ctx, cvs);
 
       const now = Game.elapsedMs();
-      const shouldShake = world.shakeT > now;
+      const shouldShake = !Game.FX.reduced && world.shakeT > now;
       if (shouldShake) {
         ctx.save();
         ctx.translate(
@@ -251,11 +196,6 @@
       }
 
       ctx.save();
-
-      const isFeverTime = ComboSystem && ComboSystem.isFeverTime;
-      if (isFeverTime) {
-        this.applyFeverTimeEffect(ctx);
-      }
 
       for (const d of drops) {
         if (d && d.alive) {
@@ -269,12 +209,13 @@
               fakeType
             );
           } else {
+            if (d.type === ITEM.TAX || d.type === ITEM.DEBT) Game.FX.warning(ctx, world, d);
             this.drawDrop(ctx, cvs, world, d, IMG, COLOR, LABEL);
           }
         }
       }
 
-      this.drawParticles(ctx, cvs, world, particles);
+      if (!Game.FX.reduced) this.drawParticles(ctx, cvs, world, particles);
 
       let agent = null;
       if (AgentSystem) {
@@ -298,9 +239,7 @@
         this.drawRealEstateBoomOverlay(ctx, cvs);
       }
 
-      if (BuffSystem && BuffSystem.hasBuff && BuffSystem.hasBuff(BUFFS.STOCK_BOOM)) {
-        this.applyStockBoomEffect(ctx, cvs);
-      }
+      Game.FX.overlay(ctx, cvs, world, agent);
 
       if (shouldShake) {
         ctx.restore();

@@ -62,9 +62,10 @@
       const BuffSystem = window.Game?.BuffSystem;
 
       let type;
-      if (currentLevel >= 3 && Math.random() < 0.1) {
+      if (this.spawned >= config.INTRO_DROPS && currentLevel >= 3 && Math.random() < 0.1) {
         const buffWeights = [
-          [ITEM.BUFF_GOLDEN_TIME, 50],
+          [ITEM.BUFF_GOLDEN_TIME, 35],
+          [ITEM.BUFF_INSURANCE, 15],
           [ITEM.BUFF_MAGNET, 45],
           [ITEM.BUFF_STOCK_BOOM, 5],
         ];
@@ -117,7 +118,16 @@
       const margin = 16;
 
       const gridSize = (world.w - margin * 2) / 4;
-      const gridIndex = Math.floor(Math.random() * 4);
+      let gridIndex = Math.floor(Math.random() * 4);
+      // 키보드로도 다음 일반 아이템까지 이동 가능한 경로를 남긴다.
+      if (!stockBoomItem) {
+        const now = Game.elapsedMs();
+        if (now - this.lastSpawn < 550 && Math.abs(this.lastLane - gridIndex) === 3) {
+          gridIndex = gridIndex === 0 ? 1 : 2;
+        }
+        this.lastSpawn = now;
+        this.lastLane = gridIndex;
+      }
       const x = margin + gridIndex * gridSize + gridSize / 2;
       const y = -20;
 
@@ -174,9 +184,9 @@
         p.vx = vx;
         p.vy = vy;
         p.life = 1.0;
-        p.lifeDecay = lifeDecay;
+        p.lifeDecay = lifeDecay * 0.27;
         p.color = color;
-        p.size = size;
+        p.size = Math.min(5, size);
         p.type = type;
         p.active = true;
       }
@@ -272,8 +282,9 @@
     updatePhysics(dt, world, level, debuffSystem) {
       const DEBUFFS = window.Game?.DEBUFFS || {};
 
-      let g = level.g;
-      let maxV = level.maxSpeed;
+      const pace = Game.config.stageAt(Game.elapsedMs()).pace;
+      let g = level.g * pace * pace;
+      let maxV = level.maxSpeed * pace;
 
       if (debuffSystem?.hasDebuff?.(DEBUFFS.PANIC_SELL)) {
         g *= 2.0;
@@ -328,6 +339,8 @@
         this.particles[i].active = false;
       }
       this.nextSpawnAt = 0;
+      this.lastSpawn = -Infinity;
+      this.lastLane = null;
       this.spawned = 0;
     }
   };

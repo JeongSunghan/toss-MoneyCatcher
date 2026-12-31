@@ -13,6 +13,7 @@
   // 디버프 타입 정의
   // ============================================
   Game.DEBUFFS = {
+    DEADLINE: "deadline",
     KOSPI_DOWN: "kospi_down",           // 점수 획득량 50% 감소
     TAX_BOMB: "tax_bomb",                // 세금/빚 출현 빈도 증가
     MONDAY_BLUES: "monday_blues",        // 콤보 게이지 감소 속도 증가
@@ -33,6 +34,7 @@
   // 디버프 상세 정보
   // ============================================
   Game.DEBUFF_INFO = {
+    [Game.DEBUFFS.DEADLINE]: { duration: 8500, name: "마감 압박", desc: "아이템 등장 간격 최대 12% 단축" },
     [Game.DEBUFFS.KOSPI_DOWN]: { duration: 15000, name: "📉 코스피 하락", desc: "점수 획득량 50% 감소" },
     [Game.DEBUFFS.TAX_BOMB]: { duration: 15000, name: "💣 세금 폭탄", desc: "세금/빚 출현 빈도 증가" },
     [Game.DEBUFFS.MONDAY_BLUES]: { duration: 15000, name: "😴 월요병", desc: "콤보 게이지 감소 속도 증가" },
