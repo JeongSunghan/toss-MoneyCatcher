@@ -27,6 +27,13 @@
   let fallbackGradientHeight = 0;
 
   const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth <= 768;
+  // 주소창이나 브라우저 UI가 포커스를 가져가도 모바일 게임은 계속한다.
+  const touchLayout = matchMedia("(pointer: coarse)").matches ||
+    (navigator.maxTouchPoints > 0 && (isMobileDevice || /Macintosh/.test(navigator.userAgent)));
+  function lockTouchScroll(locked) {
+    document.documentElement.classList.toggle("touch-play", touchLayout && locked);
+  }
+
   const performanceMode = {
     isMobile: isMobileDevice,
     maxDpr: isMobileDevice ? 1.5 : 2,
@@ -1231,6 +1238,8 @@
   function endGame() {
     if (phase !== "playing") return;
     phase = "over";
+    world.shakeT = 0;
+    lockTouchScroll(false);
     InputSystem.init();
 
     // 게임오버 폭발 효과
@@ -1392,6 +1401,8 @@
   function pauseGame() {
     if (phase !== "playing") return;
     phase = "paused";
+    world.shakeT = 0;
+    lockTouchScroll(false);
     InputSystem.init();
     showOverlay("일시정지", "계속하기를 누르면 3초 뒤에 다시 시작합니다.", "계속하기");
     btnStart.focus({ preventScroll: true });
@@ -1446,6 +1457,7 @@
     if (!muted) Game.Sound.unlock();
     countdownOrigin = phase;
     phase = "countdown";
+    lockTouchScroll(true);
     hideOverlay();
     let count = 3;
     function tick() {
@@ -1468,6 +1480,7 @@
       clearTimeout(countdownTimer);
       countdownEl.hidden = true;
       phase = countdownOrigin;
+      lockTouchScroll(false);
       overlay.hidden = false;
       overlay.style.display = "grid";
     } else {
@@ -1477,7 +1490,8 @@
 
   btnStart.addEventListener("click", beginCountdown);
   btnPause.addEventListener("click", pauseGame);
-  window.addEventListener("blur", suspend);
+  // 터치 환경에서는 실제 페이지 이탈만 자동 정지로 처리한다.
+  if (!touchLayout) window.addEventListener("blur", suspend);
   window.addEventListener("pagehide", suspend);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) suspend();

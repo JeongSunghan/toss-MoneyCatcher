@@ -1245,16 +1245,35 @@ button[hidden] {
 }
 
 
-/* 작은 화면에서도 캐릭터와 결과 화면의 버튼을 볼 수 있게 한다. */
+/* 플레이 중에만 페이지의 세로 스크롤과 당겨서 새로고침을 막는다.
+   메뉴와 튜토리얼, 결과 화면의 스크롤은 그대로 유지한다. */
+html.touch-play, html.touch-play body, html.touch-play .stage {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+/* 주소창이 접혔다가 펼쳐져도 터치 좌표와 게임판의 기준 높이를 유지한다. */
+:root {
+  --game-height: 100vh;
+}
+@supports (height: 100dvh) {
+  :root { --game-height: 100dvh; }
+}
+@media (pointer: coarse) {
+  @supports (height: 100svh) {
+    :root { --game-height: 100svh; }
+  }
+}
 html, body {
-  min-height: 100dvh;
+  min-height: var(--game-height);
 }
 .canvas-wrap {
-  max-width: min(440px, calc((100dvh - 90px) * 360 / 520));
+  max-width: min(440px, calc((var(--game-height) - 90px) * 360 / 520));
 }
 @media (max-width: 768px) {
   .canvas-wrap {
-    max-width: min(100%, calc((100dvh - 158px) * 360 / 520));
+    max-width: min(100%, calc((var(--game-height) - 158px) * 360 / 520));
   }
 }
 .overlay .panel {

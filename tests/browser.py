@@ -34,6 +34,9 @@ def play(browser, url, mobile=False, blocked=False):
     page.click("#btn-tutorial-next")
     page.click("#btn-close-tutorial")
     page.click("#btn-start")
+    if mobile:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        assert page.evaluate("Game.isCountdownActive()")
     page.wait_for_function("!Game.paused()")
     assert page.evaluate("Game.elapsedMs() < 500 && Game.ItemSystem.spawned === 0")
     box = page.locator("#game").bounding_box()
@@ -61,7 +64,24 @@ def play(browser, url, mobile=False, blocked=False):
     page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem && d.type === 'cash50000')")
     assert page.evaluate("Game.ItemSystem.calculateScore('cash100', 1, false) === 50000")
     page.evaluate("window.dispatchEvent(new Event('blur'))")
+    if mobile:
+        assert page.evaluate("!Game.paused()")
+        before = page.evaluate("Game.elapsedMs()")
+        page.set_viewport_size({"width": 375, "height": 650})
+        # Swipe outside the canvas, where only the page scroll lock applies.
+        session = page.context.new_cdp_session(page)
+        for kind, y in [("touchStart", 360), ("touchMove", 260), ("touchEnd", None)]:
+            session.send("Input.dispatchTouchEvent", {
+                "type": kind, "touchPoints": [{"x": 6, "y": y}] if y else []
+            })
+        session.detach()
+        page.wait_for_function("t => Game.elapsedMs() > t", arg=before)
+        assert page.evaluate("""() => !Game.paused() && window.scrollY === 0 &&
+            getComputedStyle(document.documentElement).touchAction === 'none' &&
+            getComputedStyle(document.body).overflowY === 'hidden'""")
+        page.tap("#btn-pause")
     page.wait_for_selector("#overlay")
+    assert page.evaluate("!document.documentElement.classList.contains('touch-play')")
     paused_at = page.evaluate("Game.elapsedMs()")
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
@@ -74,6 +94,15 @@ def play(browser, url, mobile=False, blocked=False):
         }));
     }""")
     page.wait_for_selector("#ov-stats")
+    assert page.evaluate("!document.documentElement.classList.contains('touch-play')")
+    assert page.evaluate("""() => new Promise(resolve => {
+        const render = Game.RenderSystem.render;
+        Game.RenderSystem.render = function(ctx, canvas, world, state) {
+            Game.RenderSystem.render = render;
+            render.call(this, ctx, canvas, world, state);
+            resolve(world.shakeT <= Game.elapsedMs());
+        };
+    })""")
     result = page.inner_text("#ov-stats")
     assert "생존 시간" in result and "총 플레이: 1게임" in result, result
     if blocked:
@@ -85,7 +114,14 @@ def play(browser, url, mobile=False, blocked=False):
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
     assert page.evaluate("Game.elapsedMs() < 500 && !Game.BuffSystem.stockBoomActive")
-    page.click("#btn-pause")
+    if mobile:
+        page.evaluate("""() => {
+            Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+        }""")
+    else:
+        page.click("#btn-pause")
     assert page.evaluate("Game.paused() && !Game.gameOver()")
     if not blocked:
         page.reload()
