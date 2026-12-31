@@ -42,29 +42,16 @@ def play(browser, url, mobile=False, blocked=False):
     box = page.locator("#game").bounding_box()
     assert box["y"] + box["height"] <= page.viewport_size["height"] + 1
     if mobile:
+        # Isolate browser gesture timing from random drops and the timed buff below.
+        page.evaluate("Game.ItemSystem.nextSpawnAt = Infinity")
         page.touchscreen.tap(box["x"] + 15, box["y"] + box["height"] / 2)
         assert page.evaluate("Game.AgentSystem.agent.x === 38 && Game.InputSystem.pointerId === null")
     else:
         page.keyboard.down("ArrowLeft")
         page.wait_for_function("Game.AgentSystem.agent.x < 120")
         page.keyboard.up("ArrowLeft")
-    page.evaluate("""() => {
-        Game.ItemSystem.drops.push({x: Game.AgentSystem.agent.x, y: 460, vy: 0, r: 18,
-                                    alive: true, type: 'cash100'});
-    }""")
-    # Verify the normal catch before starting the buff. A 50,000 won catch
-    # would level up and trigger a random debuff before the result assertion.
-    page.wait_for_function("Game.ComboSystem.comboCount === 1")
-    page.evaluate("""() => {
-        Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
-        Game.DebuffSystem.activeDebuffs.push({
-            type: Game.DEBUFFS.MEETING_CALL, startTime: Game.elapsedMs(), duration: 3000
-        });
-    }""")
-    page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem && d.type === 'cash50000')")
-    assert page.evaluate("Game.ItemSystem.calculateScore('cash100', 1, false) === 50000")
-    page.evaluate("window.dispatchEvent(new Event('blur'))")
     if mobile:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
         assert page.evaluate("!Game.paused()")
         before = page.evaluate("Game.elapsedMs()")
         page.set_viewport_size({"width": 375, "height": 650})
@@ -79,13 +66,34 @@ def play(browser, url, mobile=False, blocked=False):
         assert page.evaluate("""() => !Game.paused() && window.scrollY === 0 &&
             getComputedStyle(document.documentElement).touchAction === 'none' &&
             getComputedStyle(document.body).overflowY === 'hidden'""")
+        print("Mobile swipe and resize passed at", page.evaluate("Game.elapsedMs()"), "ms")
+    page.evaluate("""() => {
+        Game.ItemSystem.drops.push({x: Game.AgentSystem.agent.x, y: 460, vy: 0, r: 18,
+                                    alive: true, type: 'cash100'});
+    }""")
+    # Verify the normal catch before starting the buff. A 50,000 won catch
+    # would level up and trigger a random debuff before the result assertion.
+    page.wait_for_function("Game.ComboSystem.comboCount === 1")
+    page.evaluate("Game.ItemSystem.nextSpawnAt = Game.elapsedMs() + 400")
+    page.evaluate("""() => {
+        Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
+        Game.DebuffSystem.activeDebuffs.push({
+            type: Game.DEBUFFS.MEETING_CALL, startTime: Game.elapsedMs(), duration: 3000
+        });
+    }""")
+    page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem && d.type === 'cash50000')")
+    assert page.evaluate("Game.ItemSystem.calculateScore('cash100', 1, false) === 50000")
+    if mobile:
         page.tap("#btn-pause")
-    page.wait_for_selector("#overlay")
+    else:
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+    page.wait_for_selector("#overlay", timeout=1500)
+    assert page.evaluate("Game.paused() && !Game.gameOver() && Game.BuffSystem.stockBoomActive")
     assert page.evaluate("!document.documentElement.classList.contains('touch-play')")
     paused_at = page.evaluate("Game.elapsedMs()")
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
-    assert page.evaluate("Game.elapsedMs()") - paused_at < 500
+    assert paused_at <= page.evaluate("Game.elapsedMs()") < paused_at + 500
     assert page.evaluate("Game.BuffSystem.stockBoomActive")
     assert page.evaluate("Game.DebuffSystem.activeDebuffs.length === 1")
     page.evaluate("""() => {
