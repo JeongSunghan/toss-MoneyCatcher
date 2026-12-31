@@ -135,19 +135,24 @@
       if (Game.BuffSystem.hasBuff(Game.BUFFS.INSURANCE)) {
         ctx.strokeStyle = "#66ffdf";
         ctx.lineWidth = 3;
-        ctx.strokeRect(agent.x-23,agent.y-33,46,52);
+        ctx.strokeRect(agent.x-24,agent.y-41,48,76);
       }
       ctx.textAlign = "center";
       ctx.font = "bold 15px NeoDunggeunmo, monospace";
       ctx.lineWidth = 4;
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#12233c";
+      const occupied = [];
       for (let i=labels.length-1; i>=0; i--) {
         const l = labels[i];
         const age = (now-l.at)/540;
         if (age >= 1) { labels.splice(i,1); continue; }
         const x = Math.min(309,Math.max(51,l.x));
-        const y = Math.min(l.y-23,410) - (this.reduced ? 0 : Math.round(age*30));
+        let y = Math.min(l.y-23,405) - (this.reduced ? 0 : Math.round(age*30));
+        for (const pos of occupied) {
+          if (Math.abs(x-pos.x) < 92 && Math.abs(y-pos.y) < 20) y = pos.y-20;
+        }
+        occupied.push({x,y});
         ctx.globalAlpha = Math.min(1,(1-age)*4);
         ctx.fillStyle = l.color;
         ctx.strokeText(l.text,x,y);

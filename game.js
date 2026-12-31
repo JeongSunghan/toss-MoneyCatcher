@@ -419,7 +419,7 @@
         hearts = Math.min(maxHearts, hearts + 2);
         updateHearts();
         popBanner("🏃 조기퇴근! 생명력 회복!", 2000);
-      } else {
+      } else if (hearts === maxHearts) {
         hearts = Math.min(maxHearts + 1, hearts + 1); // 보너스 목숨 +1
         updateHearts();
         popBanner("🏃 조기퇴근! 보너스 목숨 +1!", 2000);
@@ -606,8 +606,8 @@
         if (currentDebuffs.length < maxStack) {
           activateRandomDebuff();
         }
-        if (levelIndex === 3 || levelIndex === 5 || levelIndex === 8) {
-          if (hearts < MAX_HEARTS) hearts++;
+        if ([3, 5, 8].includes(levelIndex) && hearts < MAX_HEARTS) {
+          hearts++;
           popBanner(`생명 회복! ❤️ (${hearts}개)`);
         }
       }

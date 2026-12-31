@@ -68,7 +68,8 @@ module.exports = async function weekly(req, res) {
       const ok = await redis("EVAL", submit, 2, runKey(ticket), board, now, ms, score, name);
       if (!ok) return fail(409, "invalid_run");
     }
-    const flat = await redis("ZREVRANGE", board, 0, 9, "WITHSCORES");
+    // RESP2 returns alternating values, RESP3 returns pairs.
+    const flat = (await redis("ZREVRANGE", board, 0, 9, "WITHSCORES")).flat();
     const rows = [];
     for (let i = 0; i < flat.length; i += 2) rows.push({ name: flat[i], score: Number(flat[i+1]) });
     return res.status(200).json({ week, rows, name: id ? name : null });

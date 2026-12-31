@@ -22,8 +22,9 @@ async function test() {
   process.env.UPSTASH_REDIS_REST_URL = "https://test.invalid";
   process.env.UPSTASH_REDIS_REST_TOKEN = "test";
   // Run the actual Lua scripts and commands against an isolated test container.
+  let protocol = "-3";
   global.fetch = async (_, opts) => {
-    const output = execFileSync("docker", ["exec", "mc-redis", "redis-cli", "--json",
+    const output = execFileSync("docker", ["exec", "mc-redis", "redis-cli", protocol, "--json",
       ...JSON.parse(opts.body).map(String)], { encoding: "utf8" });
     return { ok: true, json: async () => ({result: JSON.parse(output)}) };
   };
@@ -36,6 +37,9 @@ async function test() {
     await call({...submit, score: -1}, 400);
     assert.deepEqual((await call(submit)).rows, [{name, score: Math.max(100, score)}]);
     await call(submit, 409);
+    protocol = "-2";
+    assert.deepEqual((await call()).rows, [{name, score: Math.max(100, score)}]);
+    protocol = "-3";
   }
   now += 15000;
   assert.equal(calendar().week, "2027-01-04");
