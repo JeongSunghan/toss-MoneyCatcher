@@ -84,7 +84,14 @@ def play(browser, url, mobile=False, blocked=False):
     page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem && d.type === 'cash50000')")
     assert page.evaluate("Game.ItemSystem.calculateScore('cash100', 1, false) === 50000")
     if mobile:
+        page.evaluate("""() => {
+            window.tapEvents = [];
+            for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+                document.addEventListener(type, e => window.tapEvents.push([e.type, e.target.id]), true);
+            }
+        }""")
         page.tap("#btn-pause")
+        print("Pause tap events", page.evaluate("window.tapEvents"))
     else:
         page.evaluate("window.dispatchEvent(new Event('blur'))")
     page.wait_for_selector("#overlay", timeout=1500)

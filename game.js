@@ -1489,6 +1489,15 @@
   }
 
   btnStart.addEventListener("click", beginCountdown);
+  // 스와이프 직후 브라우저가 합성 클릭을 생략해도 버튼 안에서 끝난 탭은 받는다.
+  btnPause.addEventListener("pointerup", e => {
+    if (e.pointerType !== "touch" || !e.isPrimary) return;
+    const { left, right, top, bottom } = btnPause.getBoundingClientRect();
+    if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) {
+      pauseGame();
+    }
+  });
+  // 마우스·키보드 및 접근성 도구 지원. pauseGame은 진행 중일 때만 작동한다.
   btnPause.addEventListener("click", pauseGame);
   // 터치 환경에서는 실제 페이지 이탈만 자동 정지로 처리한다.
   if (!touchLayout) window.addEventListener("blur", suspend);
