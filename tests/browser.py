@@ -48,15 +48,26 @@ def play(browser, url, mobile=False, blocked=False):
     page.evaluate("""() => {
         Game.ItemSystem.drops.push({x: Game.AgentSystem.agent.x, y: 460, vy: 0, r: 18,
                                     alive: true, type: 'cash100'});
-        Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
     }""")
-    page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem)")
-    page.click("#btn-pause")
+    # Verify the normal catch before starting the buff. A 50,000 won catch
+    # would level up and trigger a random debuff before the result assertion.
+    page.wait_for_function("Game.ComboSystem.comboCount === 1")
+    page.evaluate("""() => {
+        Game.BuffSystem.activateBuff(Game.BUFFS.STOCK_BOOM, 3500);
+        Game.DebuffSystem.activeDebuffs.push({
+            type: Game.DEBUFFS.MEETING_CALL, startTime: Game.elapsedMs(), duration: 3000
+        });
+    }""")
+    page.wait_for_function("Game.ItemSystem.drops.some(d => d.stockBoomItem && d.type === 'cash50000')")
+    assert page.evaluate("Game.ItemSystem.calculateScore('cash100', 1, false) === 50000")
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    page.wait_for_selector("#overlay")
     paused_at = page.evaluate("Game.elapsedMs()")
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
     assert page.evaluate("Game.elapsedMs()") - paused_at < 500
     assert page.evaluate("Game.BuffSystem.stockBoomActive")
+    assert page.evaluate("Game.DebuffSystem.activeDebuffs.length === 1")
     page.evaluate("""() => {
         Game.ItemSystem.drops = Array.from({length: 6}, () => ({
             x: 180, y: 600, vy: 0, r: 18, alive: true, type: 'cash10'
@@ -68,12 +79,17 @@ def play(browser, url, mobile=False, blocked=False):
     if blocked:
         assert "저장할 수 없어" in result
     else:
-        assert page.evaluate("Number(localStorage.getItem('mc.highscore')) === 50000")
+        assert page.evaluate("Number(localStorage.getItem('mc.highscore')) === 100"), result
         assert page.evaluate("JSON.parse(localStorage.getItem('mc.stats')).totalGames === 1")
         assert page.evaluate("localStorage.getItem('mc.starts') === '1'")
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
     assert page.evaluate("Game.elapsedMs() < 500 && !Game.BuffSystem.stockBoomActive")
+    page.click("#btn-pause")
+    assert page.evaluate("Game.paused() && !Game.gameOver()")
+    if not blocked:
+        page.reload()
+        assert "100" in page.inner_text("#hi")
     assert not errors, errors
     print("PASS", page.viewport_size, "storage blocked" if blocked else "recovered storage")
     page.close()

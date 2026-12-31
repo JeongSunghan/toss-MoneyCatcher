@@ -956,17 +956,17 @@
           }
         }
       } else {
-        if (getMeetingCallStopped()) {
-          setMeetingCallStopped(false);
-          setMeetingCallNextStop(0);
-        }
+        setMeetingCallStopped(false);
+        setMeetingCallNextStop(0);
       }
       
       // 구독료 폭탄 디버프 처리 (2초마다 1000원 차감)
       if (hasDebuff(DEBUFFS.SUBSCRIPTION_BOMB)) {
         const subscriptionNow = elapsed;
         const nextCharge = getSubscriptionBombNextCharge();
-        if (nextCharge === 0 || subscriptionNow >= nextCharge) {
+        if (nextCharge === 0) {
+          setSubscriptionBombNextCharge(subscriptionNow + 2000);
+        } else if (subscriptionNow >= nextCharge) {
           score = Math.max(0, score - 1000); // 2초마다 1000원 차감
           setSubscriptionBombNextCharge(subscriptionNow + 2000);
           if (score > 0) popBanner("구독료 차감 -1,000원 💳", 1000);
