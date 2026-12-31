@@ -119,7 +119,7 @@
       // 버프 아이템 색상
       buff_golden_time: "#FFD700",    // 골든타임: 금색
       buff_insurance: "#26BBA8",
-      buff_magnet: "#4ECDC4",         // 자석: 청록색
+      buff_leave: "#63f4be", buff_half: "#9ae7ff", expense: "#ff634e",
       buff_stock_boom: "#FF1493",     // 미국 주식 떡상: 핑크
     },
     
@@ -138,7 +138,7 @@
       // 버프 아이템 라벨
       buff_golden_time: "🏃",  // 조기퇴근
       buff_insurance: "보호",
-      buff_magnet: "🧲",
+      buff_leave: "연차", buff_half: "반차",
       buff_stock_boom: "📈",
     },
     
@@ -211,7 +211,9 @@
     // 버프 아이템
     BUFF_GOLDEN_TIME: "buff_golden_time",      // 골든타임
     BUFF_INSURANCE: "buff_insurance",
-    BUFF_MAGNET: "buff_magnet",                // 자석
+    BUFF_LEAVE: "buff_leave",
+    BUFF_HALF: "buff_half",
+    EXPENSE: "expense",
     BUFF_STOCK_BOOM: "buff_stock_boom",        // 미국 주식 떡상
   };
   

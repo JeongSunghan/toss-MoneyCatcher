@@ -1,0 +1,67 @@
+const assert = require("node:assert/strict");
+global.window = global;
+for (const file of ["config","agent","buffs","debuffs","challenges","combo"]) require("../js/"+file);
+const {AgentSystem: A, Challenges: C, DEBUFFS: D, BuffSystem: B} = Game;
+const world = {w:360,h:520};
+let now = 0;
+Game.elapsedMs = () => now;
+A.init(world);
+const start = type => {
+  now = 0;
+  Game.DebuffSystem.activeDebuffs = [{type, startTime:0, duration:Game.DEBUFF_INFO[type].duration}];
+};
+start(D.OVERTIME_MODE);
+for (const [ms,expected] of [[0,0],[1625,0.5],[2200,1],[2970,0],[7200,1],[9999,0]]) {
+  now=ms;
+  assert.equal(C.eyelids,expected);
+}
+start(D.FOMO_SYNDROME);
+for (const type of ["debt","tax"]) {
+  now=0;
+  assert.equal(C.disguise({x:0,type}).fake,false);
+  now=400;
+  assert.equal(C.disguise({x:0,type}).fake,true);
+  assert.equal(C.disguise({x:0,type:"cash1000"}),null);
+}
+start(D.COFFEE_SHORTAGE);
+const input = {mouseTargetX:null,direction:()=>1};
+A.updatePosition(input,world,0.55,100);
+assert.equal(A.agent.x,200.9);
+now=4000;
+A.updatePosition(input,world,1,100);
+assert.equal(A.agent.x,162.9);
+input.mouseTargetX=50;
+A.updatePosition(input,world,1,100);
+assert(A.agent.x>300);
+now=10000;
+assert.equal(C.coffee,0);
+start(D.REAL_ESTATE_BOOM);
+A.init(world);
+let hits=0;
+const tick = t => {now=t; C.update(world,()=>hits++);};
+tick(0);tick(1100);
+assert.equal(hits,0);
+tick(1250);tick(1350);
+assert.equal(hits,1);
+assert(C.protected);
+A.updatePosition(input,world,1,100);
+assert(A.agent.x<180);
+tick(1750);
+assert(!C.protected);
+tick(3000);
+A.agent.x=280;
+tick(4250);
+assert.equal(hits,1);
+tick(6000);
+B.activateBuff(Game.BUFFS.HALF,1500);
+tick(7250);
+assert.equal(hits,1);
+tick(7500);
+assert(!C.protected);
+start(D.FIXED_EXPENSES);
+Game.ItemSystem = {drops:[],addDrop(_,type){ this.drops.push({type}); }};
+for(let i=0;i<12000;i+=50) tick(i);
+assert.equal(Game.ItemSystem.drops.length,13);
+assert.equal(new Set(Game.ItemSystem.drops.map(d=>d.title)).size,6);
+assert(Game.ItemSystem.drops.every(d=>d.type==="expense"));
+console.log("PASS eyelids, FOMO, keyboard, touch target, tower, immunity, expenses");

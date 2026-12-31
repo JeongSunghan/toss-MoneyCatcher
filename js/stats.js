@@ -53,7 +53,8 @@
           insurance: 0,
           goldbar: 0,
           fever: 0,
-          magnet: 0,
+          leave: 0, half: 0, expense: 0,
+          magnet: 0, // 이전 버전 수집 이력
           overtime: 0,
           stockBoom: 0,
           shield: 0,

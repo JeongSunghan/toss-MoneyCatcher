@@ -2,7 +2,7 @@
  * buffs.js - 버프 시스템
  * 
  * 버프 아이템의 효과를 관리합니다.
- * 자석, 미국 주식 떡상 등의 효과를 처리합니다.
+ * 연차, 반차, 미국 주식 떡상 등의 효과를 처리합니다.
  */
 (() => {
   "use strict";
@@ -15,7 +15,8 @@
   Game.BUFFS = {
     EARLY_LEAVE: "early_leave",        // 조기퇴근: 생명력 회복/보너스 목숨
     INSURANCE: "insurance",
-    MAGNET: "magnet",                  // 자석: 5초간 +아이템만 자동 수집
+    LEAVE: "leave",
+    HALF: "half",
     STOCK_BOOM: "stock_boom",          // 미국 주식 떡상: 3.5초간 5만원권 추가 생성
   };
   

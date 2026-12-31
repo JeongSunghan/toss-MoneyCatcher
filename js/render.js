@@ -13,86 +13,92 @@
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
     },
 
-    drawImageOrCircle(ctx, cvs, world, img, x, y, r, fallbackColor, label, type) {
-      const displayWidth = cvs.clientWidth;
-      const displayHeight = cvs.clientHeight;
-      const s = world.scale,
-        ox = (displayWidth - world.w * s) / 2,
-        oy = (displayHeight - world.h * s) / 2;
-      const cx = ox + x * s,
-        cy = oy + y * s;
-
-      if (img && img.complete && img.naturalWidth > 0) {
-        const isCoin = type && (type === "cash10" || type === "cash50" ||
-                                 type === "cash100" || type === "cash500");
-        const isBill = type && (type === "cash1000" || type === "cash5000" ||
-                                type === "cash10000" || type === "cash50000");
-
-        if (isCoin) {
-          ctx.save();
-          const coinSize = r * 2 * s * 1.1;
-          const coinRadius = coinSize / 2;
-
-          ctx.beginPath();
-          ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
-          ctx.arc(cx + 3, cy + 3, coinRadius * 0.95, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, coinRadius, 0, Math.PI * 2);
-          ctx.clip();
-
-          ctx.drawImage(img, cx - coinSize / 2, cy - coinSize / 2, coinSize, coinSize);
-          ctx.restore();
-        } else if (isBill) {
-          ctx.save();
-          const billWidth = r * 2 * s * 1.6;
-          const billHeight = r * 2 * s * 1.0;
-
-          ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
-          ctx.fillRect(cx - billWidth / 2 + 3, cy - billHeight / 2 + 3, billWidth, billHeight);
-
-          ctx.drawImage(img, cx - billWidth / 2, cy - billHeight / 2, billWidth, billHeight);
-          ctx.restore();
-        } else {
-          ctx.save();
-          const sz = r * 2 * s * 1.2;
-
-          ctx.beginPath();
-          ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-          ctx.arc(cx + 2, cy + 2, sz / 2 * 0.95, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.drawImage(img, cx - sz / 2, cy - sz / 2, sz, sz);
-          ctx.restore();
-        }
-      } else {
-        ctx.save();
-        ctx.beginPath();
-        ctx.fillStyle = fallbackColor;
-        ctx.shadowColor = "rgba(0, 0, 0, 0.3)";
-        ctx.shadowBlur = 4;
-        ctx.arc(cx, cy, r * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.font = `bold ${Math.floor(r * s * 0.8)}px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+    // Original pixel art. World units keep labels readable on high-DPI screens.
+    drawToken(ctx, type, title) {
+      const box = (x,y,w,h,color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(x,y,w,h);
+      };
+      const ink = "#14253f";
+      const label = (value, color, width, size=14) => {
+        ctx.font = "bold "+size+"px NeoDunggeunmo, monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
-        ctx.shadowBlur = 2;
-        ctx.fillText(label, cx, cy);
-        ctx.restore();
+        ctx.fillStyle = color;
+        ctx.fillText(value,0,1,width);
+      };
+      if (type.startsWith("cash")) {
+        const amount = Number(type.slice(4));
+        if (amount < 1000) {
+          const color = {10:"#ef9955",50:"#a6dee2",100:"#e5ecff",500:"#ffdc52"}[amount];
+          for (const [r,c] of [[18,ink],[16,color],[13,"#0004"],[11,color]]) {
+            for (let y=-r;y<r;y+=2) {
+              const x = Math.round(Math.sqrt(r*r-(y+1)**2));
+              box(-x,y,2*x,2,c);
+            }
+          }
+          box(-7,-14,11,2,"#fff9");
+          label(amount,ink,27);
+        } else {
+          const color = {1000:"#90d5ff",5000:"#ffc08b",10000:"#79efb6",50000:"#ffe481"}[amount];
+          box(-28,-16,56,32,ink);
+          box(-26,-14,52,28,color);
+          box(-23,-11,46,22,"#11254266");
+          box(-21,-9,42,18,color);
+          for (const x of [-24,20]) {
+            box(x,-12,4,4,ink);
+            box(x,8,4,4,ink);
+          }
+          box(-19,-14,18,2,"#fff9");
+          label(amount,ink,39);
+        }
+        return;
       }
+      if (type === Game.ITEM.EXPENSE) {
+        box(-32,-17,64,32,"#611a2b");
+        box(-30,-15,60,28,"#ffdad0");
+        box(-30,-15,60,6,"#ed4141");
+        for (let x=-30;x<30;x+=8) box(x,12,4,5,"#611a2b");
+        label(title,"#861431",57);
+        return;
+      }
+      if (type === "tax" || type === "debt") {
+        box(-21,-15,42,30,"#50162a");
+        box(-16,-19,32,38,"#50162a");
+        box(-18,-12,36,24,"#d12e41");
+        box(-14,-16,28,32,"#d12e41");
+        box(-6,-13,12,3,"#ffe5c7");
+        label(type === "tax" ? "세금" : "빚","#fff",34,15);
+        return;
+      }
+      box(-21,-15,42,30,ink);
+      box(-17,-19,34,38,ink);
+      const color = Game.config.COLOR[type] || "#99fff3";
+      box(-18,-12,36,24,color);
+      box(-14,-16,28,32,color);
+      box(-11,-14,13,2,"#fffc");
+      const text = {buff_golden_time:"퇴근",buff_stock_boom:"떡상"}[type] || Game.config.LABEL[type];
+      label(text,type === "buff_stock_boom" ? "#fff" : ink,33);
     },
 
-    drawDrop(ctx, cvs, world, d, IMG, COLOR, LABEL) {
-      this.drawImageOrCircle(
-        ctx, cvs, world,
-        IMG[d.type], d.x, d.y, d.r,
-        COLOR[d.type] || "#999",
-        LABEL[d.type] || "?",
-        d.type
-      );
+    drawDrop(ctx, d) {
+      const mask = Game.Challenges.disguise(d);
+      const type = mask?.fake ? Game.ITEM.CASH1000 : d.type;
+      ctx.save();
+      ctx.translate(Math.round(d.x),Math.round(d.y));
+      if (mask?.glitch && !Game.FX.reduced) {
+        ctx.fillStyle = "#dd164f";
+        ctx.fillRect(-28,-10,58,5);
+        ctx.fillStyle = "#61ffff";
+        ctx.fillRect(-32,6,61,4);
+        ctx.translate(Math.floor(Game.elapsedMs()/32)%2 ? -3 : 3,0);
+      }
+      this.drawToken(ctx,type,d.title);
+      if (mask && Game.FX.reduced && mask.fake) {
+        ctx.fillStyle = "#ff4056";
+        ctx.fillRect(-6,-13,12,4);
+      }
+      ctx.restore();
     },
 
     drawParticles(ctx, cvs, world, particles) {
@@ -116,134 +122,31 @@
       ctx.restore();
     },
 
-    drawOvertimeModeOverlay(ctx, cvs) {
-      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
-      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
-      ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-    },
-
-    drawRealEstateBoomOverlay(ctx, cvs) {
-      const canvasWidth = cvs.clientWidth || Game.config.WORLD_WIDTH;
-      const canvasHeight = cvs.clientHeight || Game.config.WORLD_HEIGHT;
-      const overlayHeight = canvasHeight * 0.3;
-      ctx.fillStyle = "rgba(139, 111, 71, 0.7)";
-      ctx.fillRect(0, canvasHeight - overlayHeight, canvasWidth, overlayHeight);
-      ctx.fillStyle = "rgba(92, 70, 50, 0.8)";
-      for (let i = 0; i < 5; i++) {
-        const x = (canvasWidth / 6) * (i + 1);
-        const width = canvasWidth / 10;
-        const height = overlayHeight * (0.5 + ((i * 13) % 7) / 14);
-        ctx.fillRect(x - width / 2, canvasHeight - height, width, height);
-      }
-    },
-
-    drawMagnetRange(ctx, cvs, world, agent) {
-      if (!agent) return;
-
+    render(ctx, cvs, world, {drops,particles,AgentSystem}) {
+      const w = cvs.clientWidth, h = cvs.clientHeight, s = world.scale;
+      this.clear(ctx,cvs);
+      Game.FX.background(ctx,cvs);
       ctx.save();
-
-      const displayWidth = cvs.clientWidth;
-      const displayHeight = cvs.clientHeight;
-      const s = world.scale;
-      const ox = (displayWidth - world.w * s) / 2;
-      const oy = (displayHeight - world.h * s) / 2;
-
-      const px = ox + agent.x * s;
-      const py = oy + agent.y * s;
-
-      const agentSpriteHeight = (agent.h || 32) * s * 1.25;
-      const agentOffsetY = 8 * s;
-
-      const iconY = py - agentSpriteHeight / 2 - agentOffsetY - 15 * s;
-      const iconX = px;
-
-      const time = Game.elapsedMs() / 1000;
-      const pulseScale = Game.FX.reduced ? 1 : 1.0 + Math.sin(time * 3) * 0.1;
-      const fontSize = 24 * pulseScale * s;
-
-      ctx.font = `${fontSize}px Arial`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      ctx.shadowColor = "rgba(78, 205, 196, 0.5)";
-      ctx.shadowBlur = 8;
-
-      ctx.fillText("🧲", iconX, iconY);
-
+      if (!Game.FX.reduced && world.shakeT > Game.elapsedMs()) {
+        ctx.translate((Math.random()*2-1)*world.shakeAmp,(Math.random()*2-1)*world.shakeAmp);
+      }
+      ctx.save();
+      ctx.translate((w-world.w*s)/2,(h-world.h*s)/2);
+      ctx.scale(s,s);
+      Game.Challenges.draw(ctx,world);
+      for (const d of drops) if (d?.alive) this.drawDrop(ctx,d);
       ctx.restore();
-    },
-
-    render(ctx, cvs, world, state) {
-      const {
-        IMG, COLOR, LABEL, ITEM,
-        drops, particles,
-        AgentSystem, BuffSystem, ComboSystem,
-        hasDebuff, DEBUFFS, BUFFS,
-      } = state;
-
-      this.clear(ctx, cvs);
-      Game.FX.background(ctx, cvs);
-
-      const now = Game.elapsedMs();
-      const shouldShake = !Game.FX.reduced && world.shakeT > now;
-      if (shouldShake) {
-        ctx.save();
-        ctx.translate(
-          (Math.random() * 2 - 1) * world.shakeAmp,
-          (Math.random() * 2 - 1) * world.shakeAmp
-        );
-      }
-
-      ctx.save();
-
       for (const d of drops) {
-        if (d && d.alive) {
-          if (hasDebuff && hasDebuff(DEBUFFS.FOMO_SYNDROME) && (d.type === ITEM.TAX || d.type === ITEM.DEBT)) {
-            const fakeType = ITEM.CASH1000;
-            this.drawImageOrCircle(
-              ctx, cvs, world,
-              IMG[fakeType], d.x, d.y, d.r,
-              COLOR[fakeType] || "#999",
-              LABEL[fakeType] || "?",
-              fakeType
-            );
-          } else {
-            if (d.type === ITEM.TAX || d.type === ITEM.DEBT) Game.FX.warning(ctx, world, d);
-            this.drawDrop(ctx, cvs, world, d, IMG, COLOR, LABEL);
-          }
-        }
+        if (d?.alive && [Game.ITEM.TAX,Game.ITEM.DEBT,Game.ITEM.EXPENSE].includes(d.type)
+          && !Game.Challenges.disguise(d)?.fake) Game.FX.warning(ctx,world,d);
       }
-
-      if (!Game.FX.reduced) this.drawParticles(ctx, cvs, world, particles);
-
-      let agent = null;
-      if (AgentSystem) {
-        agent = AgentSystem.agent || null;
-        if (AgentSystem.drawAgentSprite) {
-          AgentSystem.drawAgentSprite(ctx, cvs, world, IMG);
-        }
-      }
-
+      if (!Game.FX.reduced) this.drawParticles(ctx,cvs,world,particles);
+      AgentSystem.drawAgentSprite(ctx,cvs,world);
+      Game.FX.overlay(ctx,cvs,world,AgentSystem.agent);
       ctx.restore();
-
-      if (BuffSystem && BuffSystem.hasBuff && BuffSystem.hasBuff(BUFFS.MAGNET) && agent) {
-        this.drawMagnetRange(ctx, cvs, world, agent);
-      }
-
-      if (hasDebuff && hasDebuff(DEBUFFS.OVERTIME_MODE)) {
-        this.drawOvertimeModeOverlay(ctx, cvs);
-      }
-
-      if (hasDebuff && hasDebuff(DEBUFFS.REAL_ESTATE_BOOM)) {
-        this.drawRealEstateBoomOverlay(ctx, cvs);
-      }
-
-      Game.FX.overlay(ctx, cvs, world, agent);
-
-      if (shouldShake) {
-        ctx.restore();
-      }
+      ctx.save();
+      Game.Challenges.finishFrame(ctx,w,h);
+      ctx.restore();
     },
   };
 })();

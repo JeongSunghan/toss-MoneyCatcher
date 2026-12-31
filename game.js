@@ -23,8 +23,6 @@
   const ctx = cvs.getContext("2d");
   const world = { w: WORLD_WIDTH, h: WORLD_HEIGHT, scale: 1, shakeT: 0, shakeAmp: 0 };
 
-  let fallbackGradient = null;
-  let fallbackGradientHeight = 0;
 
   const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth <= 768;
   // 주소창이나 브라우저 UI가 포커스를 가져가도 모바일 게임은 계속한다.
@@ -160,37 +158,11 @@
     tutorialBuffs = $("tutorial-buffs");
 
   // ============================================
-  // Asset 로딩
-  // ============================================
-  const IMG = {};
-  const toLoad = {
-    // 돈 에셋 (동전)
-    cash10: "assets/money/coin_10.png",
-    cash50: "assets/money/coin_50.png",
-    cash100: "assets/money/coin_100.png",
-    cash500: "assets/money/coin_500.png",
-    // 돈 에셋 (지폐)
-    cash1000: "assets/money/bill_1000.png",
-    cash5000: "assets/money/bill_5000.png",
-    cash10000: "assets/money/bill_10000.png",
-    cash50000: "assets/money/bill_50000.png",
-    // 기타 아이템
-    tax: "assets/money/tax.png",
-    debt: "assets/money/debt.png",
-  };
-  for (const k in toLoad) {
-    const im = new Image();
-    im.src = toLoad[k];
-    IMG[k] = im;
-  }
-
-  // ============================================
   // 게임 설정 (모듈에서 가져오기)
   // ============================================
   const ITEM = window.Game?.ITEM || {};
   const SCORE = window.Game?.config?.SCORE || {};
   const COLOR = window.Game?.config?.COLOR || {};
-  const LABEL = window.Game?.config?.LABEL || {};
   const MAX_LEVEL = window.Game?.config?.MAX_LEVEL || 10;
   const LEVEL_SCORE_INTERVAL = window.Game?.config?.LEVEL_SCORE_INTERVAL || 100;
   const LV = window.Game?.LEVELS || [];
@@ -252,7 +224,6 @@
   let feverPausedDebuffNextTime = 0; // FEVER 타임 중 디버프 대기 타이머 일시정지용
   let meetingCallNextStop = 0;
   let meetingCallStopped = false;
-  let subscriptionBombNextCharge = 0;
   let lockedScore = 0;
 
   // ============================================
@@ -285,13 +256,6 @@
   function setMeetingCallStopped(stop) {
     if (DebuffSystem) DebuffSystem.meetingCallStopped = stop;
     else meetingCallStopped = stop;
-  }
-  function getSubscriptionBombNextCharge() {
-    return DebuffSystem ? DebuffSystem.subscriptionBombNextCharge : subscriptionBombNextCharge;
-  }
-  function setSubscriptionBombNextCharge(time) {
-    if (DebuffSystem) DebuffSystem.subscriptionBombNextCharge = time;
-    else subscriptionBombNextCharge = time;
   }
   function getDebuffInterval(level) {
     if (DebuffSystem?.getDebuffInterval) return DebuffSystem.getDebuffInterval(level);
@@ -392,6 +356,7 @@
   // ============================================
   // 게임 로직
   // ============================================
+  const isPenalty = type => type === ITEM.TAX || type === ITEM.DEBT || type === ITEM.EXPENSE;
   function collect(type, item) {
     const base = SCORE[type] || 0;
     const currentLevel = levelIndex + 1; // levelIndex는 0-based이므로 +1
@@ -399,12 +364,21 @@
     // 아이템 수집 통계 카운트
     const statsKey = {
       [ITEM.BUFF_GOLDEN_TIME]: "earlyLeave",
-      [ITEM.BUFF_MAGNET]: "magnet",
+      [ITEM.BUFF_LEAVE]: "leave",
+      [ITEM.BUFF_HALF]: "half",
       [ITEM.BUFF_INSURANCE]: "insurance",
       [ITEM.BUFF_STOCK_BOOM]: "stockBoom",
     }[type] || type;
     itemsCollectedThisGame[statsKey] = (itemsCollectedThisGame[statsKey] || 0) + 1;
 
+    if (!isPenalty(type)) AgentSystem.react(false);
+    if (type === ITEM.BUFF_LEAVE || type === ITEM.BUFF_HALF) {
+      const full = type === ITEM.BUFF_LEAVE;
+      BuffSystem.activateBuff(full ? BUFFS.LEAVE : BUFFS.HALF, full ? 3000 : 1500);
+      popBanner(full ? "연차 · 3초 무적" : "반차 · 1.5초 무적", 900);
+      playSound("sfx-catch");
+      return;
+    }
     // 버프 아이템 처리
     if (type === ITEM.BUFF_INSURANCE) {
       BuffSystem.activateBuff(BUFFS.INSURANCE, 8000);
@@ -425,13 +399,6 @@
         popBanner("🏃 조기퇴근! 보너스 목숨 +1!", 2000);
       }
       playSound("sfx-catch", 1.0);
-      return;
-    } else if (type === ITEM.BUFF_MAGNET) {
-      if (BuffSystem) {
-        BuffSystem.activateBuff(BUFFS.MAGNET, 5000); // 5초
-        popBanner("🧲 자석! 5초간 +아이템 자동 수집", 2000);
-        playSound("sfx-catch", 1.0);
-      }
       return;
     } else if (type === ITEM.BUFF_STOCK_BOOM) {
       if (BuffSystem) {
@@ -454,8 +421,12 @@
       return;
     }
     
-    if (type === ITEM.TAX || type === ITEM.DEBT) {
-      if (BuffSystem.consume(BUFFS.INSURANCE)) {
+    if (isPenalty(type)) {
+      if (Game.Challenges.protected || isFeverTime()) {
+        Game.FX.label(item.x, item.y, "무적", "#b6fff2");
+        return;
+      }
+      if (type !== ITEM.EXPENSE && BuffSystem.consume(BUFFS.INSURANCE)) {
         Game.FX.label(item.x, item.y, "방어!", "#94fff0");
         playSound("sfx-catch");
         return;
@@ -465,8 +436,9 @@
         popBanner("콤보 초기화!");
       }
       
+      AgentSystem.react(true);
       // 레벨별 퍼센트 차감 계산
-      let percentDeduction = 0;
+      let percentDeduction = type === ITEM.EXPENSE ? 0.05 : 0;
       if (type === ITEM.TAX) {
         // 세금: 레벨별 현재 금액의 % 차감
         if (currentLevel <= 2) percentDeduction = 0.03;      // 3%
@@ -485,6 +457,7 @@
       let itemScore = 0;
       if (!isFeverTime()) {
         itemScore = Math.floor(score * percentDeduction);
+        if (type === ITEM.EXPENSE && score > 0) itemScore = Math.max(1, itemScore);
         
         // 금리 인상: 빚 아이템 차감 2배
         if (type === ITEM.DEBT && hasDebuff(DEBUFFS.INTEREST_RATE_UP)) {
@@ -817,7 +790,8 @@
       let icon = '';
       if (buff.type === BUFFS.INSURANCE) icon = "보험";
       if (buff.type === BUFFS.EARLY_LEAVE) icon = '🏃';
-      else if (buff.type === BUFFS.MAGNET) icon = '🧲';
+      else if (buff.type === BUFFS.LEAVE) icon = "연차";
+      else if (buff.type === BUFFS.HALF) icon = "반차";
       else if (buff.type === BUFFS.STOCK_BOOM) icon = '📈';
       
       buffDiv.innerHTML = `<span class="buff-icon">${icon}</span><span class="buff-time">${seconds}초</span>`;
@@ -837,6 +811,7 @@
     if (adminMode.enabled && adminMode.infiniteLives) return;
     if (isFeverTime()) return;
     if (hearts > 0) {
+      AgentSystem.react(true);
       hearts--;
       updateHearts();
       vibrate(50);
@@ -901,7 +876,7 @@
       if (stage !== current) popBanner(current.name + " 진입!", 1200);
       const deltaTime = dt / 1000;
       if (!getMeetingCallStopped()) {
-        let speed = hasDebuff(DEBUFFS.COFFEE_SHORTAGE) ? 0.7 : 1;
+        let speed = Game.Challenges.coffee === 1 ? 0.55 : 1;
         if (isFeverTime()) speed *= 1.15;
         AgentSystem.updatePosition(InputSystem, world, speed, dt);
       }
@@ -930,36 +905,6 @@
       
       BuffSystem.updateBuffs(world);
 
-      // 자석 버프: +아이템만 자동 수집 처리
-      if (BuffSystem && BuffSystem.hasBuff(BUFFS.MAGNET)) {
-        const agent = getAgent();
-        if (agent) {
-          const magnetRange = 100; // 100px 범위 (더 좁힘)
-          const currentDrops = getDrops();
-          for (let i = currentDrops.length - 1; i >= 0; i--) {
-            const d = currentDrops[i];
-            if (!d || !d.alive) continue;
-            
-            // - 아이템(세금/빚)은 자석으로 끌어오지 않음
-            if (d.type === ITEM.TAX || d.type === ITEM.DEBT) continue;
-            
-            // 캐릭터와의 거리 계산
-            const dx = d.x - agent.x;
-            const dy = d.y - agent.y;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            // 범위 내에 있으면 자동 수집 (135px 범위)
-            if (distance <= magnetRange + d.r) {
-              d.alive = false;
-              const itemColor = COLOR[d.type] || "#999";
-              spawnParticles(d.x, d.y, itemColor, 8);
-              collect(d.type, d);
-              currentDrops.splice(i, 1);
-            }
-          }
-        }
-      }
-      
       // 회의 소환 디버프 처리
       if (hasDebuff(DEBUFFS.MEETING_CALL)) {
         const meetingNow = elapsed;
@@ -986,21 +931,6 @@
         setMeetingCallNextStop(0);
       }
       
-      // 구독료 폭탄 디버프 처리 (2초마다 1000원 차감)
-      if (hasDebuff(DEBUFFS.SUBSCRIPTION_BOMB)) {
-        const subscriptionNow = elapsed;
-        const nextCharge = getSubscriptionBombNextCharge();
-        if (nextCharge === 0) {
-          setSubscriptionBombNextCharge(subscriptionNow + 2000);
-        } else if (subscriptionNow >= nextCharge) {
-          score = Math.max(0, score - 1000); // 2초마다 1000원 차감
-          setSubscriptionBombNextCharge(subscriptionNow + 2000);
-          if (score > 0) popBanner("구독료 차감 -1,000원 💳", 1000);
-        }
-      } else {
-        setSubscriptionBombNextCharge(0);
-      }
-      
       // 회의 소환 중 캐릭터 이동 중지
       if (getMeetingCallStopped()) {
         const agent = getAgent();
@@ -1019,9 +949,14 @@
         ItemSystem.updatePhysics(dt, world, LV[levelIndex], DebuffSystem);
       }
       
+      Game.Challenges.update(world, () => {
+        resetCombo();
+        playSound("sfx-penalty");
+        loseHeart();
+      });
       // 충돌 및 낙하 체크
       const currentDrops = getDrops();
-      for (let i = currentDrops.length - 1; i >= 0; i--) {
+      for (let i = currentDrops.length - 1; phase === "playing" && i >= 0; i--) {
         const d = currentDrops[i];
         if (!d || !d.alive) {
           currentDrops.splice(i, 1);
@@ -1031,7 +966,7 @@
         if (hitAgent(d)) {
           d.alive = false;
           const itemColor = COLOR[d.type] || "#999";
-          spawnParticles(d.x, d.y, itemColor, (d.type === ITEM.TAX || d.type === ITEM.DEBT) ? 12 : 8);
+          spawnParticles(d.x, d.y, itemColor, isPenalty(d.type) ? 12 : 8);
           collect(d.type, d);
           currentDrops.splice(i, 1);
           continue;
@@ -1040,9 +975,9 @@
         if (d.y - d.r > world.h) {
           d.alive = false;
           // 미국 주식 떡상 아이템은 놓쳐도 생명/콤보 감소 없음
-          if (d.stockBoomItem) {
+          if (d.stockBoomItem || Game.Challenges.protected || isFeverTime()) {
             // 아무것도 하지 않음
-          } else if (d.type !== ITEM.TAX && d.type !== ITEM.DEBT) {
+          } else if (!isPenalty(d.type)) {
             loseHeart();
             if (phase === "over") break;
             if (ComboSystem?.comboCount > 0) resetCombo();
@@ -1067,82 +1002,9 @@
       ItemSystem.updateParticles(dt, world);
     }
 
-    // 렌더링 (60fps 유지)
-    if (RenderSystem?.render) {
-      RenderSystem.render(ctx, cvs, world, {
-        IMG,
-        COLOR,
-        LABEL,
-        ITEM,
-        drops: getDrops(),
-        particles: getParticles(),
-        AgentSystem,
-        DebuffSystem,
-        BuffSystem,
-        ComboSystem,
-        hasDebuff,
-        DEBUFFS,
-        BUFFS,
-      });
-    } else {
-      // Fallback 렌더링
-      ctx.clearRect(0, 0, cvs.width, cvs.height);
-      const canvasWidth = cvs.width || WORLD_WIDTH;
-      const canvasHeight = cvs.height || WORLD_HEIGHT;
-      // 그라데이션 캐싱: 높이가 바뀔 때만 재생성
-      if (!fallbackGradient || fallbackGradientHeight !== canvasHeight) {
-        fallbackGradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
-        fallbackGradient.addColorStop(0, "#87CEEB");
-        fallbackGradient.addColorStop(0.5, "#5C94FC");
-        fallbackGradient.addColorStop(1, "#4A7BC8");
-        fallbackGradientHeight = canvasHeight;
-      }
-      ctx.fillStyle = fallbackGradient;
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-      
-      ctx.save();
-      if (isFeverTime()) {
-        ctx.shadowColor = "#FF0000";
-        ctx.shadowBlur = 20;
-        ctx.filter = "brightness(1.2)";
-      }
-      // 연봉동결 디버프는 collect 함수에서 처리 (모든 금액을 10000원으로 변경)
-      
-      for (const d of getDrops()) {
-        if (d && d.alive) {
-          if (hasDebuff(DEBUFFS.FOMO_SYNDROME) && (d.type === ITEM.TAX || d.type === ITEM.DEBT)) {
-            const fakeType = ITEM.CASH1000; // FOMO 증후군: 세금/빚을 1000원으로 위장
-            ctx.fillStyle = COLOR[fakeType] || "#999";
-      ctx.beginPath();
-            ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-      ctx.fill();
-          } else {
-            ctx.fillStyle = COLOR[d.type] || "#999";
-            ctx.beginPath();
-            ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-      
-      if (AgentSystem?.drawAgentSprite) {
-        AgentSystem.drawAgentSprite(ctx, cvs, world, IMG);
-      }
-      
-      ctx.restore();
-      
-      if (hasDebuff(DEBUFFS.OVERTIME_MODE)) {
-        ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
-        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-      }
-      
-      if (hasDebuff(DEBUFFS.REAL_ESTATE_BOOM)) {
-        const overlayHeight = canvasHeight * 0.3;
-        ctx.fillStyle = "rgba(139, 111, 71, 0.7)";
-        ctx.fillRect(0, canvasHeight - overlayHeight, canvasWidth, overlayHeight);
-      }
-    }
-    
+    RenderSystem.render(ctx, cvs, world, {
+      drops: getDrops(), particles: getParticles(), AgentSystem
+    });
     if (phase === "playing") updateHud();
     
     // 콤보 리셋 처리
@@ -1656,19 +1518,13 @@
       insurance.textContent = "안심 보험 · 8초간 세금 또는 빚 1회 방어. 콤보도 지켜 줍니다.";
       tutorialBuffs.appendChild(insurance);
 
-      // 자석 버프
-      const magnetDiv = document.createElement('div');
-      magnetDiv.className = 'tutorial-item';
-      const magnetName = document.createElement('span');
-      magnetName.className = 'item-name';
-      magnetName.textContent = '🧲 자석';
-      const magnetDesc = document.createElement('span');
-      magnetDesc.className = 'item-desc';
-      magnetDesc.textContent = '5초간 캐릭터 주변 100px 범위 내 +아이템 자동 수집';
-      magnetDiv.appendChild(magnetName);
-      magnetDiv.appendChild(magnetDesc);
-      tutorialBuffs.appendChild(magnetDiv);
-      
+      for (const text of ["연차 · 3초 무적", "반차 · 1.5초 무적"]) {
+        const row = document.createElement("div");
+        row.className = "tutorial-item";
+        row.textContent = text + " · 감점, 건물 피격, 놓친 돈과 버프로 인한 손실을 막아요.";
+        tutorialBuffs.appendChild(row);
+      }
+
       // 미국 주식 떡상 버프
       const stockBoomDiv = document.createElement('div');
       stockBoomDiv.className = 'tutorial-item';
@@ -1877,5 +1733,4 @@
   Game.isCountdownActive = () => phase === "countdown";
   Game.getMeetingCallStopped = getMeetingCallStopped;
   Game.getMeetingCallNextStop = getMeetingCallNextStop;
-  Game.getSubscriptionBombNextCharge = getSubscriptionBombNextCharge;
 })();

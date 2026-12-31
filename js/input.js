@@ -10,6 +10,7 @@
 
     init() {
       held.clear();
+      this.tapTarget = null;
       this.pointerId = null;
       this.mouseTargetX = null;
     },
@@ -31,6 +32,7 @@
       window.addEventListener("keydown", e => {
         if (!movementKeys.has(e.code) || Game.paused() || e.altKey || e.metaKey || e.ctrlKey) return;
         e.preventDefault();
+        this.tapTarget = null;
         held.add(e.code);
       });
       window.addEventListener("keyup", e => held.delete(e.code));
@@ -40,12 +42,25 @@
         if (e.button !== 0 || !e.isPrimary || this.pointerId !== null ||
             Game.paused() || Game.getMeetingCallStopped()) return;
         cvs.setPointerCapture(e.pointerId);
+        this.tapTarget = null;
         this.pointerId = e.pointerId;
         this.mouseTargetX = this.clientToWorldX(e.clientX, cvs, world);
-        Game.AgentSystem.agent.x = this.mouseTargetX;
+        const a = Game.AgentSystem.agent;
+        if (a.push) return;
+        if (Game.Challenges.coffee === 1) {
+          this.tapTarget = this.mouseTargetX;
+          return;
+        }
+        const x = Game.Challenges.coffee === 2 ? world.w-this.mouseTargetX : this.mouseTargetX;
+        if (x !== a.x) {
+          a.face = Math.sign(x-a.x);
+          a.runningUntil = Game.elapsedMs()+125;
+          a.x = x;
+        }
       });
       cvs.addEventListener("pointermove", e => {
         if (this.pointerId !== e.pointerId || Game.getMeetingCallStopped()) return;
+        this.tapTarget = null;
         this.mouseTargetX = this.clientToWorldX(e.clientX, cvs, world);
       });
       for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {

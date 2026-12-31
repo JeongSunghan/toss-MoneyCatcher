@@ -151,6 +151,44 @@ def play(browser, url, mobile=False, blocked=False):
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
     assert page.evaluate("Game.elapsedMs() < 500 && !Game.BuffSystem.stockBoomActive")
+    page.evaluate("""() => {
+        Game.ItemSystem.nextSpawnAt = Infinity;
+        window.injectDrop = (type,y=460) => Game.ItemSystem.drops.push({
+            x:Game.AgentSystem.agent.x, y, vy:0, r:18, alive:true, type
+        });
+        window.effect = (type,age) => Game.DebuffSystem.activeDebuffs = [
+            {type,startTime:Game.elapsedMs()-age,duration:Game.DEBUFF_INFO[type].duration}
+        ];
+        injectDrop("buff_leave");
+    }""")
+    page.wait_for_function("Game.Challenges.protected")
+    assert page.evaluate("Game.BuffSystem.activeBuffs[0].endTime - Game.elapsedMs() > 2600")
+    page.evaluate('injectDrop("cash100")')
+    page.wait_for_function("Game.ComboSystem.comboCount === 1")
+    page.evaluate('injectDrop("expense"); injectDrop("debt"); injectDrop("cash100",600)')
+    page.wait_for_function("Game.ItemSystem.drops.length === 0")
+    assert page.evaluate("Game.ComboSystem.comboCount === 1")
+    assert "5" in page.inner_text("#hearts-count")
+    page.evaluate('Game.BuffSystem.init(); injectDrop("buff_half")')
+    page.wait_for_function("Game.Challenges.protected")
+    assert page.evaluate("1100 < Game.BuffSystem.activeBuffs[0].endTime - Game.elapsedMs() && Game.BuffSystem.activeBuffs[0].endTime - Game.elapsedMs() <= 1500")
+    page.evaluate('Game.BuffSystem.init(); effect(Game.DEBUFFS.REAL_ESTATE_BOOM, 960)')
+    page.wait_for_function("Game.AgentSystem.agent.safeUntil > Game.elapsedMs()")
+    page.evaluate('injectDrop("cash100",600)')
+    page.wait_for_function("!Game.Challenges.protected")
+    assert "4" in page.inner_text("#hearts-count")
+    page.evaluate('effect(Game.DEBUFFS.FIXED_EXPENSES, 500)')
+    page.wait_for_function("Game.ItemSystem.drops.some(d => d.title === '유튜브')")
+    page.evaluate('Game.ItemSystem.drops = []; effect(Game.DEBUFFS.COFFEE_SHORTAGE,4500)')
+    if mobile:
+        box = page.locator("#game").bounding_box()
+        page.touchscreen.tap(box["x"]+15, box["y"]+box["height"]/2)
+        assert page.evaluate("Game.AgentSystem.agent.x === 322")
+    else:
+        page.keyboard.down("ArrowRight")
+        page.wait_for_function("Game.AgentSystem.agent.x < 65")
+        page.keyboard.up("ArrowRight")
+    page.evaluate("Game.DebuffSystem.init()")
     if mobile:
         page.evaluate("""() => {
             Object.defineProperty(document, 'hidden', {configurable: true, value: true});

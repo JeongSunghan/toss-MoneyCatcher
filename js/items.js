@@ -66,7 +66,8 @@
         const buffWeights = [
           [ITEM.BUFF_GOLDEN_TIME, 35],
           [ITEM.BUFF_INSURANCE, 15],
-          [ITEM.BUFF_MAGNET, 45],
+          [ITEM.BUFF_LEAVE, 15],
+          [ITEM.BUFF_HALF, 30],
           [ITEM.BUFF_STOCK_BOOM, 5],
         ];
         type = this.rndWeighted(buffWeights);
