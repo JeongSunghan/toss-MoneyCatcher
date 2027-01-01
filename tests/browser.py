@@ -98,7 +98,34 @@ def play(browser, url, mobile=False, blocked=False):
     page.wait_for_function("Game.Music.current === 'title-screen'")
     page.click("#btn-tutorial")
     page.click("#btn-tutorial-next")
+    assert "LV 3~7" in page.inner_text("#tutorial-buffs")
+    assert page.locator("#tutorial-buffs canvas.item-icon").count() == 5
+    assert page.evaluate("""() => [...document.querySelectorAll("#tutorial-buffs canvas")].every(c => {
+        const bounds = c.getBoundingClientRect();
+        return bounds.width === 44 && bounds.height === 44 &&
+            c.getContext("2d").getImageData(0,0,88,88).data.some(v => v !== 0);
+    })""")
+    for i in range(4):
+        if i:
+            page.click("#btn-tutorial-next")
+            assert page.locator(".debuff-page.active .item-icon").count() == 5
+        assert page.evaluate("""() => {
+            const viewport = document.querySelector(".tutorial-pages");
+            viewport.scrollTop = viewport.scrollHeight;
+            const list = viewport.querySelector(".active .tutorial-list");
+            const last = list.lastElementChild.getBoundingClientRect();
+            return list.scrollHeight <= list.clientHeight + 1 &&
+                last.bottom <= viewport.getBoundingClientRect().bottom + 1 &&
+                last.right <= viewport.getBoundingClientRect().right + 12;
+        }""")
+    assert page.evaluate("""() => Object.values(Game.DEBUFF_INFO).every((info,i) => {
+        const row = document.querySelectorAll(".debuff-page .tutorial-item")[i];
+        return info.icon && row.querySelector(".item-icon").textContent === info.icon &&
+            row.innerText.includes(info.title) && row.innerText.includes(info.desc);
+    })""")
+    assert page.locator("#btn-tutorial-next").is_disabled()
     page.click("#btn-close-tutorial")
+    print("PASS tutorial buff tokens, debuff icons and scrolling")
     page.click("#btn-start")
     if mobile:
         page.evaluate("window.dispatchEvent(new Event('blur'))")
@@ -310,10 +337,16 @@ def play(browser, url, mobile=False, blocked=False):
     for level, stage in enumerate([1, 3, 3, 5, 5, 7, 7, 7, 10], start=2):
         page.evaluate("""level => {
             Game.config.LEVEL_SCORE_THRESHOLDS[level - 1] = 1;
+            if (level === 8) {
+                injectDrop("buff_golden_time", 0);
+                injectDrop("buff_golden_time");
+            }
             injectDrop("cash10");
         }""", level)
         page.wait_for_function("Game.ItemSystem.drops.length === 0")
         assert page.evaluate("Game.FX.stage.level") == stage, level
+        if level == 8:
+            assert "5" in page.inner_text("#hearts-count")
     print("PASS level-based scenery and restart")
     if not blocked:
         page.reload()

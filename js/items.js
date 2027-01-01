@@ -41,6 +41,25 @@
 
   initParticlePool();
 
+  // 일반 낙하 1,000회당 기대 횟수. 조기퇴근이 빠져도 다른 버프 확률은 그대로 둔다.
+  const buffRates = [
+    [Game.ITEM.BUFF_GOLDEN_TIME, 35],
+    [Game.ITEM.BUFF_INSURANCE, 15],
+    [Game.ITEM.BUFF_LEAVE, 15],
+    [Game.ITEM.BUFF_HALF, 30],
+    [Game.ITEM.BUFF_STOCK_BOOM, 5],
+  ];
+
+  function rollBuff(level) {
+    let roll = Math.random() * 1000;
+    for (const [type, rate] of buffRates) {
+      if (type === Game.ITEM.BUFF_GOLDEN_TIME && level > Game.config.EARLY_LEAVE_MAX_LEVEL) continue;
+      if (roll < rate) return type;
+      roll -= rate;
+    }
+    return null;
+  }
+
   Game.ItemSystem = {
     drops: [],
     particles: particlePool,
@@ -61,17 +80,9 @@
       const getWeightsByLevel = window.Game?.config?.getWeightsByLevel;
       const BuffSystem = window.Game?.BuffSystem;
 
-      let type;
-      if (this.spawned >= config.INTRO_DROPS && currentLevel >= 3 && Math.random() < 0.1) {
-        const buffWeights = [
-          [ITEM.BUFF_GOLDEN_TIME, 35],
-          [ITEM.BUFF_INSURANCE, 15],
-          [ITEM.BUFF_LEAVE, 15],
-          [ITEM.BUFF_HALF, 30],
-          [ITEM.BUFF_STOCK_BOOM, 5],
-        ];
-        type = this.rndWeighted(buffWeights);
-      } else {
+      let type = this.spawned >= config.INTRO_DROPS && currentLevel >= config.BUFF_MIN_LEVEL
+        ? rollBuff(currentLevel) : null;
+      if (!type) {
         let weights = getWeightsByLevel ? getWeightsByLevel(currentLevel) : [];
         if (this.spawned < config.INTRO_DROPS) {
           weights = weights.filter(([type]) => type !== ITEM.TAX && type !== ITEM.DEBT);

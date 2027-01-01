@@ -17,6 +17,8 @@
     WORLD_HEIGHT: 520,       // 게임 월드 높이
     KEYBOARD_SPEED: 380,      // 초당 월드 이동 거리
     STOCK_INTERVAL: 500,      // 추가 지폐 생성 간격 (ms)
+    BUFF_MIN_LEVEL: 3,
+    EARLY_LEAVE_MAX_LEVEL: 7,
     INTRO_DROPS: 3,           // 첫 세 번은 현금만 생성
     MAX_LEVEL: 10,           // 최대 레벨
     LEVEL_SCORE_INTERVAL: 15000, // 레벨업에 필요한 금액 간격 (기본값, 폴백용)

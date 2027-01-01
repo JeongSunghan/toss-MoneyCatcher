@@ -24,7 +24,7 @@
     COFFEE_SHORTAGE: "coffee_shortage",  // 4초간 이동 속도 45% 감소
     PANIC_SELL: "panic_sell",            // 아이템 낙하 속도 2배
     SALARY_FREEZE: "salary_freeze",      // 연봉동결: 모든 금액이 10000원으로 변경
-    FOMO_SYNDROME: "fomo_syndrome",      // 세금과 빚이 잠깐씩 정체를 드러냄
+    FOMO_SYNDROME: "fomo_syndrome",      // 현금으로 보이는 세금과 빚이 잠깐씩 깜빡임
     SAVING_OBSESSION: "saving_obsession", // 획득 금액 30% 감소
     REAL_ESTATE_BOOM: "real_estate_boom",     // 바닥 경고 후 건물 솟음 · 피격 시 하트 -1
     FIXED_EXPENSES: "fixed_expenses",    // 고정지출 영수증 추가 생성
@@ -33,22 +33,27 @@
   // ============================================
   // 디버프 상세 정보
   // ============================================
+  // 게임 중에는 아이콘을 포함한 이름, 튜토리얼에서는 아이콘과 제목을 나란히 표시한다.
+  function debuff(icon, title, duration, desc) {
+    return { icon, title, name: icon + " " + title, duration, desc };
+  }
+
   Game.DEBUFF_INFO = {
-    [Game.DEBUFFS.DEADLINE]: { duration: 8500, name: "마감 압박", desc: "아이템 등장 간격 최대 12% 단축" },
-    [Game.DEBUFFS.KOSPI_DOWN]: { duration: 15000, name: "📉 코스피 하락", desc: "점수 획득량 50% 감소" },
-    [Game.DEBUFFS.TAX_BOMB]: { duration: 15000, name: "💣 세금 폭탄", desc: "세금/빚 출현 빈도 증가" },
-    [Game.DEBUFFS.MONDAY_BLUES]: { duration: 15000, name: "😴 월요병", desc: "콤보 게이지 감소 속도 증가" },
-    [Game.DEBUFFS.INTEREST_RATE_UP]: { duration: 15000, name: "📈 금리 인상", desc: "빚 아이템 감점 2배" },
-    [Game.DEBUFFS.LIQUIDITY_CRISIS]: { duration: 15000, name: "💧 유동성 위기", desc: "+ 아이템 출현 50% 감소" },
-    [Game.DEBUFFS.OVERTIME_MODE]: { duration: 10000, name: "🌙 야근 모드", desc: "눈이 감겼다가 다시 열림" },
-    [Game.DEBUFFS.MEETING_CALL]: { duration: 12000, name: "📞 회의 소환", desc: "3초마다 0.5초 정지" },
-    [Game.DEBUFFS.COFFEE_SHORTAGE]: { duration: 4000, name: "☕ 카페인 부족", desc: "4초간 이동 속도 45% 감소" },
-    [Game.DEBUFFS.PANIC_SELL]: { duration: 8000, name: "😱 패닉셀", desc: "낙하 속도 2배" },
-    [Game.DEBUFFS.SALARY_FREEZE]: { duration: 10000, name: "❄️ 연봉동결", desc: "금액 증가 X (차감은 그대로)" },
-    [Game.DEBUFFS.FOMO_SYNDROME]: { duration: 12000, name: "🤯 FOMO 증후군", desc: "세금과 빚이 잠깐씩 정체를 드러냄" },
-    [Game.DEBUFFS.SAVING_OBSESSION]: { duration: 20000, name: "🔒 저축 강박", desc: "획득 금액 30% 감소" },
-    [Game.DEBUFFS.REAL_ESTATE_BOOM]: { duration: 15000, name: "🏠 부동산 폭등", desc: "바닥 경고 후 건물 솟음 · 피격 시 하트 -1" },
-    [Game.DEBUFFS.FIXED_EXPENSES]: { duration: 12000, name: "💳 고정지출", desc: "빨간 영수증을 받으면 보유액 5% 차감" },
+    [Game.DEBUFFS.DEADLINE]: debuff("⏰", "마감 압박", 8500, "아이템 등장 간격 최대 12% 단축"),
+    [Game.DEBUFFS.KOSPI_DOWN]: debuff("📉", "코스피 하락", 15000, "점수 획득량 50% 감소"),
+    [Game.DEBUFFS.TAX_BOMB]: debuff("💣", "세금 폭탄", 15000, "세금/빚 출현 빈도 증가"),
+    [Game.DEBUFFS.MONDAY_BLUES]: debuff("😴", "월요병", 15000, "콤보 게이지 감소 속도 증가"),
+    [Game.DEBUFFS.INTEREST_RATE_UP]: debuff("📈", "금리 인상", 15000, "빚 아이템 감점 2배"),
+    [Game.DEBUFFS.LIQUIDITY_CRISIS]: debuff("💧", "유동성 위기", 15000, "현금 등장 가중치 50% 감소"),
+    [Game.DEBUFFS.OVERTIME_MODE]: debuff("🌙", "야근 모드", 10000, "눈이 감겼다가 다시 열림"),
+    [Game.DEBUFFS.MEETING_CALL]: debuff("📞", "회의 소환", 12000, "3초마다 0.5초 정지"),
+    [Game.DEBUFFS.COFFEE_SHORTAGE]: debuff("☕", "카페인 부족", 4000, "이동 속도 45% 감소"),
+    [Game.DEBUFFS.PANIC_SELL]: debuff("😱", "패닉셀", 8000, "낙하 속도 2배"),
+    [Game.DEBUFFS.SALARY_FREEZE]: debuff("❄️", "연봉동결", 10000, "현금을 받아도 점수는 그대로, 감점은 적용"),
+    [Game.DEBUFFS.FOMO_SYNDROME]: debuff("🤯", "FOMO 증후군", 12000, "현금으로 보이는 세금과 빚이 잠깐씩 깜빡임"),
+    [Game.DEBUFFS.SAVING_OBSESSION]: debuff("🔒", "저축 강박", 20000, "획득 금액 30% 감소"),
+    [Game.DEBUFFS.REAL_ESTATE_BOOM]: debuff("🏠", "부동산 폭등", 15000, "바닥 경고 후 건물 솟음 · 피격 시 하트 -1"),
+    [Game.DEBUFFS.FIXED_EXPENSES]: debuff("💳", "고정지출", 12000, "빨간 영수증을 받으면 보유액 5% 차감"),
   };
   
   // ============================================

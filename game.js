@@ -180,6 +180,12 @@
   const RenderSystem = window.Game?.RenderSystem;
   const UISystem = window.Game?.UISystem;
   const BUFFS = window.Game?.BUFFS || {};
+  const buffDuration = {
+    [ITEM.BUFF_LEAVE]: 3000,
+    [ITEM.BUFF_HALF]: 1500,
+    [ITEM.BUFF_INSURANCE]: 8000,
+    [ITEM.BUFF_STOCK_BOOM]: 3500,
+  };
 
   // ============================================
   // 게임 상태
@@ -381,13 +387,13 @@
     if (!isPenalty(type)) AgentSystem.react(false);
     if (type === ITEM.BUFF_LEAVE || type === ITEM.BUFF_HALF) {
       const full = type === ITEM.BUFF_LEAVE;
-      BuffSystem.activateBuff(full ? BUFFS.LEAVE : BUFFS.HALF, full ? 3000 : 1500);
+      BuffSystem.activateBuff(full ? BUFFS.LEAVE : BUFFS.HALF, buffDuration[type]);
       playSound("sfx-catch");
       return;
     }
     // 버프 아이템 처리
     if (type === ITEM.BUFF_INSURANCE) {
-      BuffSystem.activateBuff(BUFFS.INSURANCE, 8000);
+      BuffSystem.activateBuff(BUFFS.INSURANCE, buffDuration[type]);
       playSound("sfx-catch");
       return;
     }
@@ -405,7 +411,7 @@
       return;
     } else if (type === ITEM.BUFF_STOCK_BOOM) {
       if (BuffSystem) {
-        BuffSystem.activateBuff(BUFFS.STOCK_BOOM, 3500); // 3.5초
+        BuffSystem.activateBuff(BUFFS.STOCK_BOOM, buffDuration[type]); // 3.5초
         playSound("sfx-catch", 1.0);
         
         // 화면에 떨어지고 있는 모든 현금 아이템을 5만원으로 변경
@@ -558,6 +564,13 @@
       newLevel = Math.min(MAX_LEVEL - 1, Math.floor(score / LEVEL_SCORE_INTERVAL));
     }
     if (newLevel > levelIndex) {
+      // 충돌 순회 중 배열을 바꾸지 않고 남은 조기퇴근을 무효화한다. 놓친 벌점도 없다.
+      if (levelIndex + 1 <= Game.config.EARLY_LEAVE_MAX_LEVEL &&
+          newLevel + 1 > Game.config.EARLY_LEAVE_MAX_LEVEL) {
+        for (const drop of getDrops()) {
+          if (drop?.type === ITEM.BUFF_GOLDEN_TIME) drop.alive = false;
+        }
+      }
       levelIndex = newLevel;
       Game.FX.setLevel(levelIndex + 1);
       popBanner(`레벨 업! LV ${LV[levelIndex]?.id || levelIndex + 1} 🎉`);
@@ -1410,151 +1423,87 @@
   // 튜토리얼 페이지 관리
   // ============================================
   let tutorialCurrentPage = 0;
-  let tutorialTotalPages = 3; // 동적으로 계산됨
+  let tutorialTotalPages = 1; // 동적으로 계산됨
   const DEBUFFS_PER_PAGE = 5; // 페이지당 디버프 개수
   
+  function tutorialItem(list, icon, title, desc, duration) {
+    const row = document.createElement("div");
+    row.className = "tutorial-item";
+    row.setAttribute("role", "listitem");
+    if (typeof icon === "string") {
+      const glyph = document.createElement("span");
+      glyph.textContent = icon;
+      icon = glyph;
+    }
+    icon.className = "item-icon";
+    icon.setAttribute("aria-hidden", "true");
+    const name = document.createElement("strong");
+    name.className = "item-name";
+    name.textContent = title;
+    if (duration) {
+      const time = document.createElement("span");
+      time.className = "item-duration";
+      time.textContent = duration / 1000 + "초";
+      name.append(time);
+    }
+    const detail = document.createElement("span");
+    detail.className = "item-desc";
+    detail.textContent = desc;
+    row.append(icon, name, detail);
+    list.append(row);
+  }
+
+  function tokenIcon(type) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 88;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.translate(22, 22);
+    RenderSystem.drawToken(ctx, type);
+    return canvas;
+  }
+
   function initTutorialPages() {
-    const tutorialPagesContainer = tutorialOverlay?.querySelector('.tutorial-pages');
-    if (!tutorialPagesContainer) return;
-    
-    // 기존 디버프 페이지들 제거 (data-page가 숫자인 것들)
-    const existingDebuffPages = tutorialPagesContainer.querySelectorAll('.tutorial-page[data-page]:not([data-page="0"]):not([data-page="buff"])');
-    existingDebuffPages.forEach(page => page.remove());
-    
-    // 디버프 정보를 페이지별로 나누기
-    if (DEBUFF_INFO) {
-      const debuffTypes = Object.keys(DEBUFF_INFO);
-      const debuffPages = [];
-      
-      // 5개씩 나누기
-      for (let i = 0; i < debuffTypes.length; i += DEBUFFS_PER_PAGE) {
-        const pageDebuffs = debuffTypes.slice(i, i + DEBUFFS_PER_PAGE);
-        debuffPages.push(pageDebuffs);
-      }
-      
-      // 디버프 페이지들 생성
-      debuffPages.forEach((pageDebuffs, pageIndex) => {
-        const pageDiv = document.createElement('div');
-        pageDiv.className = 'tutorial-page';
-        pageDiv.setAttribute('data-page', String(pageIndex + 1)); // 페이지 번호는 1부터 시작
-        
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'tutorial-content';
-        
-        const titleP = document.createElement('p');
-        titleP.innerHTML = '<strong>디버프 항목:</strong>';
-        contentDiv.appendChild(titleP);
-        
-        const listDiv = document.createElement('div');
-        listDiv.className = 'tutorial-list';
-        
-        pageDebuffs.forEach(debuffType => {
-          const debuffInfo = DEBUFF_INFO[debuffType];
-          if (debuffInfo) {
-            const itemDiv = document.createElement('div');
-            itemDiv.className = 'tutorial-item';
-            const nameSpan = document.createElement('span');
-            nameSpan.className = 'item-name';
-            nameSpan.textContent = debuffInfo.name;
-            const descSpan = document.createElement('span');
-            descSpan.className = 'item-desc';
-            descSpan.textContent = debuffInfo.desc;
-            itemDiv.appendChild(nameSpan);
-            itemDiv.appendChild(descSpan);
-            listDiv.appendChild(itemDiv);
-          }
-        });
-        
-        contentDiv.appendChild(listDiv);
-        pageDiv.appendChild(contentDiv);
-        
-        // 버프 페이지 앞에 삽입
-        const buffPage = tutorialPagesContainer.querySelector('.tutorial-page[data-page="buff"]');
-        if (buffPage) {
-          tutorialPagesContainer.insertBefore(pageDiv, buffPage);
-        } else {
-          tutorialPagesContainer.appendChild(pageDiv);
-        }
-      });
-      
-      // 총 페이지 수 업데이트 (기본 룰 1개 + 디버프 페이지들 + 버프 1개)
-      tutorialTotalPages = 1 + debuffPages.length + 1;
+    const pages = tutorialOverlay.querySelector(".tutorial-pages");
+    const { BUFF_MIN_LEVEL, EARLY_LEAVE_MAX_LEVEL } = Game.config;
+    const buffs = [
+      [ITEM.BUFF_GOLDEN_TIME, "조기퇴근",
+        `LV ${BUFF_MIN_LEVEL}~${EARLY_LEAVE_MAX_LEVEL}에서만 등장. 하트 최대 2개 회복. 가득 찼다면 보너스 하트 1개.`],
+      [ITEM.BUFF_INSURANCE, "안심 보험", "세금이나 빚을 한 번 막고 콤보를 지켜요."],
+      [ITEM.BUFF_LEAVE, "연차", "무적 상태가 돼요. 돈이나 버프를 놓쳐도 안전해요."],
+      [ITEM.BUFF_HALF, "반차", "연차와 같은 무적 효과가 짧게 이어져요."],
+      [ITEM.BUFF_STOCK_BOOM, "미국 주식 떡상",
+        "현금이 5만원권으로 바뀌어요. 0.5초마다 추가로 나오는 지폐는 놓쳐도 안전해요."],
+    ];
+    tutorialBuffs.replaceChildren();
+    for (const [type, name, desc] of buffs) {
+      tutorialItem(tutorialBuffs, tokenIcon(type), name, desc, buffDuration[type]);
     }
-    
-    // 버프 정보 표시
-    if (tutorialBuffs) {
-      tutorialBuffs.innerHTML = '';
-      
-      // FEVER 타임
-      const feverDiv = document.createElement('div');
-      feverDiv.className = 'tutorial-item';
-      const feverName = document.createElement('span');
-      feverName.className = 'item-name';
-      feverName.textContent = '🔥 FEVER 타임';
-      const feverDesc = document.createElement('span');
-      feverDesc.className = 'item-desc';
-      feverDesc.textContent = '25, 50, 75, 100 콤보 달성 시 발동. 모든 디버프 해제, 세금/빚 피해 무시, 현금 획득 2배';
-      feverDiv.appendChild(feverName);
-      feverDiv.appendChild(feverDesc);
-      tutorialBuffs.appendChild(feverDiv);
-      
-      // 콤보 배수 (combo.js의 getComboMultiplier 반영)
-      const comboDiv = document.createElement('div');
-      comboDiv.className = 'tutorial-item';
-      const comboName = document.createElement('span');
-      comboName.className = 'item-name';
-      comboName.textContent = '⚡ 콤보 배수';
-      const comboDesc = document.createElement('span');
-      comboDesc.className = 'item-desc';
-      comboDesc.textContent = '25+ 콤보: 1.25배, 50+ 콤보: 1.5배, 75+ 콤보: 1.75배, 100+ 콤보: 2.0배 (MAX COMBO!!!)';
-      comboDiv.appendChild(comboName);
-      comboDiv.appendChild(comboDesc);
-      tutorialBuffs.appendChild(comboDiv);
-      
-      // 조기퇴근 버프
-      const earlyLeaveDiv = document.createElement('div');
-      earlyLeaveDiv.className = 'tutorial-item';
-      const earlyLeaveName = document.createElement('span');
-      earlyLeaveName.className = 'item-name';
-      earlyLeaveName.textContent = '🏃 조기퇴근';
-      const earlyLeaveDesc = document.createElement('span');
-      earlyLeaveDesc.className = 'item-desc';
-      earlyLeaveDesc.textContent = '하트 2개 회복 (최대 5개). 가득 차면 보너스 하트 1개';
-      earlyLeaveDiv.appendChild(earlyLeaveName);
-      earlyLeaveDiv.appendChild(earlyLeaveDesc);
-      tutorialBuffs.appendChild(earlyLeaveDiv);
-      
-      const insurance = document.createElement("div");
-      insurance.className = "tutorial-item";
-      insurance.textContent = "안심 보험 · 8초간 세금 또는 빚 1회 방어. 콤보도 지켜 줍니다.";
-      tutorialBuffs.appendChild(insurance);
 
-      for (const text of ["연차 · 3초 무적", "반차 · 1.5초 무적"]) {
-        const row = document.createElement("div");
-        row.className = "tutorial-item";
-        row.textContent = text + " · 감점, 건물 피격, 놓친 돈과 버프로 인한 손실을 막아요.";
-        tutorialBuffs.appendChild(row);
+    pages.querySelectorAll(".debuff-page").forEach(page => page.remove());
+    const debuffs = Object.values(DEBUFF_INFO);
+    for (let i = 0; i < debuffs.length; i += DEBUFFS_PER_PAGE) {
+      const page = document.createElement("div");
+      page.className = "tutorial-page debuff-page";
+      page.setAttribute("role", "tabpanel");
+      const content = document.createElement("div");
+      content.className = "tutorial-content";
+      const heading = document.createElement("p");
+      heading.textContent = "디버프";
+      const list = document.createElement("div");
+      list.className = "tutorial-list";
+      list.setAttribute("role", "list");
+      for (const info of debuffs.slice(i, i + DEBUFFS_PER_PAGE)) {
+        tutorialItem(list, info.icon, info.title, info.desc, info.duration);
       }
-
-      // 미국 주식 떡상 버프
-      const stockBoomDiv = document.createElement('div');
-      stockBoomDiv.className = 'tutorial-item';
-      const stockBoomName = document.createElement('span');
-      stockBoomName.className = 'item-name';
-      stockBoomName.textContent = '📈 미국 주식 떡상';
-      const stockBoomDesc = document.createElement('span');
-      stockBoomDesc.className = 'item-desc';
-      stockBoomDesc.textContent = '3.5초간 현금이 5만원권으로 바뀝니다. 0.5초마다 추가로 나오는 지폐는 놓쳐도 생명이 줄지 않습니다.';
-      stockBoomDiv.appendChild(stockBoomName);
-      stockBoomDiv.appendChild(stockBoomDesc);
-      tutorialBuffs.appendChild(stockBoomDiv);
+      content.append(heading, list);
+      page.append(content);
+      pages.append(page);
     }
-    
-    // 첫 페이지로 리셋
     tutorialCurrentPage = 0;
     updateTutorialPage();
   }
-  
+
   function updateTutorialPage() {
     tutorialOverlay.querySelector(".tutorial-pages").scrollTop = 0;
     // 모든 페이지 숨기기
@@ -1569,11 +1518,7 @@
       });
     }
     
-    // 총 페이지 수 다시 계산 (디버프 페이지 수가 변경되었을 수 있음)
-    const allPages = tutorialOverlay?.querySelectorAll('.tutorial-page');
-    if (allPages) {
-      tutorialTotalPages = allPages.length;
-    }
+    tutorialTotalPages = pages.length;
     
     // 페이지 인디케이터 업데이트
     if (tutorialPageIndicator) {

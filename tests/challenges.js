@@ -72,3 +72,30 @@ assert.equal(Game.ItemSystem.drops.length,13);
 assert.equal(new Set(Game.ItemSystem.drops.map(d=>d.title)).size,6);
 assert(Game.ItemSystem.drops.every(d=>d.type==="expense"));
 console.log("PASS eyelids, FOMO, keyboard, touch target, tower, immunity, expenses");
+
+// Sample the center of each per-thousand interval, avoiding random test failures.
+if (!global.navigator) global.navigator = { userAgent: "" };
+require("../js/items");
+const items = Game.ItemSystem;
+const originalRandom = Math.random;
+try {
+  for (let level = 1; level <= 10; level++) {
+    items.init();
+    const counts = {};
+    for (let i = -Game.config.INTRO_DROPS; i < 1000; i++) {
+      Math.random = () => i < 0 ? 0 : (i + 0.5) / 1000;
+      items.spawnOne(world, Game.config, null, level);
+      const { type } = items.drops.pop();
+      if (i < 0) assert(type.startsWith("cash"));
+      if (type.startsWith("buff_")) counts[type] = (counts[type] || 0) + 1;
+    }
+    const expected = level < 3 ? {} : {
+      buff_insurance: 15, buff_leave: 15, buff_half: 30, buff_stock_boom: 5,
+    };
+    if (level >= 3 && level <= 7) expected.buff_golden_time = 35;
+    assert.deepEqual(counts, expected, "level " + level);
+  }
+} finally {
+  Math.random = originalRandom;
+}
+console.log("PASS buff rates for levels 1-10, early leave only at levels 3-7");
