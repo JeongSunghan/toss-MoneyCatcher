@@ -201,11 +201,9 @@
   let phase = "menu"; // menu → countdown → playing ⇄ paused → over
   let muted = false;
   let menuMusic = null;
-  const stageMusic = ["overworld-trail", "puzzle-room", "night-market"];
   function updateMusic() {
     if (phase === "playing") {
-      const stage = Game.config.stages.indexOf(Game.config.stageAt(elapsed));
-      Game.Music.select(isFeverTime() ? "boss-rush" : stageMusic[stage]);
+      Game.Music.select(isFeverTime() ? "boss-rush" : Game.FX.stage.music);
     } else if (phase === "menu" || phase === "over") {
       Game.Music.select($("hub").open && Game.Hub.view === "look" ? "village-shop" : menuMusic);
     }
@@ -561,6 +559,7 @@
     }
     if (newLevel > levelIndex) {
       levelIndex = newLevel;
+      Game.FX.setLevel(levelIndex + 1);
       popBanner(`레벨 업! LV ${LV[levelIndex]?.id || levelIndex + 1} 🎉`);
       playSound("sfx-clear", 0.8); // 레벨업 사운드
 
@@ -1355,7 +1354,7 @@
     countdownOrigin = phase;
     if (phase !== "paused") {
       Game.Music.select(null);
-      Game.Music.prepare(stageMusic[0]);
+      Game.Music.prepare(Game.config.stages[0].music);
     }
     phase = "countdown";
     lockTouchScroll(true);

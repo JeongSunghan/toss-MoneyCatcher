@@ -3,6 +3,10 @@ global.window = global;
 for (const file of ["config","agent","buffs","debuffs","challenges","combo"]) require("../js/"+file);
 const {AgentSystem: A, Challenges: C, DEBUFFS: D, BuffSystem: B} = Game;
 const world = {w:360,h:520};
+assert.deepEqual(Array.from({length:10}, (_, i) => Game.config.stageAt(i+1).level),
+  [1,1,3,3,5,5,7,7,7,10]);
+assert.deepEqual([0,29999,30000,69999,70000].map(ms => Game.config.paceAt(ms)),
+  [1,1,1.05,1.05,1.10]);
 let now = 0;
 Game.elapsedMs = () => now;
 A.init(world);

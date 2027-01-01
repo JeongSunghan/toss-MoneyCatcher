@@ -283,7 +283,7 @@
     updatePhysics(dt, world, level, debuffSystem) {
       const DEBUFFS = window.Game?.DEBUFFS || {};
 
-      const pace = Game.config.stageAt(Game.elapsedMs()).pace;
+      const pace = Game.config.paceAt(Game.elapsedMs());
       let g = level.g * pace * pace;
       let maxV = level.maxSpeed * pace;
 

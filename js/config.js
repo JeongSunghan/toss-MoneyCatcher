@@ -89,19 +89,24 @@
       debt: 0,           // 빚 (퍼센트 차감으로 처리)
     },
     
-    // 점수가 오르지 않는 판에도 생존 시간에 따라 압박이 조금씩 증가한다.
     stages: [
-      { at: 0, name: "출근길", pace: 1 },
-      { at: 30000, name: "노을 대교", pace: 1.05 },
-      { at: 70000, name: "심야 금융가", pace: 1.10 },
+      { level: 1, name: "출근길", music: "overworld-trail" },
+      { level: 3, name: "한강 공원", music: "overworld-trail" },
+      { level: 5, name: "노을 대교", music: "puzzle-room" },
+      { level: 7, name: "심야 금융가", music: "night-market" },
+      { level: 10, name: "황금 새벽", music: "night-market" },
     ],
-    stageAt(ms) {
-      return this.stages.reduce((stage, next) => ms >= next.at ? next : stage);
+    stageAt(level) {
+      return this.stages.reduce((stage, next) => level >= next.level ? next : stage);
+    },
+    // 배경 전환과 별개로 생존 시간에 따라 낙하 및 생성 속도를 높인다.
+    paceAt(ms) {
+      return ms >= 70000 ? 1.10 : ms >= 30000 ? 1.05 : 1;
     },
     spawnDelay(level, elapsed, count, rush) {
       if (count < this.INTRO_DROPS) return 850;
       const interval = level === 1 ? 770 : Game.LEVELS[level - 1].spawn;
-      return Math.max(340, interval / this.stageAt(elapsed).pace * (rush ? 0.88 : 1));
+      return Math.max(340, interval / this.paceAt(elapsed) * (rush ? 0.88 : 1));
     },
 
     // 아이템별 색상

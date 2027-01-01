@@ -3,8 +3,10 @@
 
   const palettes = [
     ["#68b7ef","#ffefbe","#7eaed0","#5d8fb8","#365579","#fff1a9"],
+    ["#43bcd9","#e8fbd8","#7ab8be","#528fa4","#275465","#fffbc4"],
     ["#6868aa","#ffb477","#bb7b89","#985775","#502e56","#ffe2a5"],
     ["#101f48","#437da5","#28537c","#1e3b64","#102448","#95e4f9"],
+    ["#735f9d","#ffce78","#b67980","#854e64","#472f50","#ffeb99"],
   ];
   const backgrounds = new Map();
   // 저해상도 배경 레이어를 스테이지별로 한 번만 그린다.
@@ -22,30 +24,49 @@
     }
     const sky = ctx.createLinearGradient(0, 0, 0, 218);
     sky.addColorStop(0, top);
+    if (index === 4) sky.addColorStop(0.64, "#ffaf78");
     sky.addColorStop(1, bottom);
     rect(sky, 0, 0, 180, 260);
-    if (index === 2) {
+    if (index === 3) {
       for (let i = 0; i < 46; i++) rect("#98cfea", i * 61 % 180, i * i * 19 % 160, 1, 1);
     }
-    const radius = disk ? [10, 19, 11][index] : -1;
+    const radius = disk ? [10, 14, 19, 11, 25][index] : -1;
     for (let i = -radius; i <= radius; i++) {
       const w = Math.round(Math.sqrt(radius ** 2 - i ** 2));
-      rect(index === 2 ? "#e3f5ed" : "#fff1b3", [139, 54, 124][index]-w, [57, 154, 58][index]+i, w*2, 1);
+      rect(index === 3 ? "#e3f5ed" : "#fff1b3", [139, 48, 54, 124, 118][index]-w, [57, 66, 154, 58, 148][index]+i, w*2, 1);
     }
     for (let i = 0; i < 5; i++) {
       const x = (i * 69 + 9) % 176 - 10;
       const y = 46 + i * 24;
-      const color = index === 2 ? "#9ec7ff29" : "#fff6db77";
+      const color = index === 3 ? "#9ec7ff29" : "#fff6db77";
       rect(color,x,y,34,2);
       rect(color,x+6,y-3,21,3);
       rect(color,x+11,y-5,10,2);
+    }
+    if (index === 4) {
+      // 산 능선과 송신탑
+      for (let x=0; x<180; x+=2) {
+        const y = 155 + 8*Math.sin(x/10) - 19*Math.cos((x-39)/19);
+        rect("#b37381", x, y, 2, 90);
+      }
+      rect(road,38,86,1,42);
+      rect(road,37,100,3,34);
+      rect(road,36,116,5,34);
+      rect(road,31,106,15,8);
+      rect(road,33,104,11,12);
+      rect(light,31,108,15,2);
+      rect("#ffe7a2",37,85,3,3);
+      for (const [x,y] of [[77,70],[156,113],[93,94],[23,61],[147,41]]) {
+        rect(light,x-2,y,5,1);
+        rect(light,x,y-2,1,5);
+      }
     }
     for (let layer = 0; layer < 2; layer++) {
       let x = -2;
       for (let i = 0; x < 180; i++) {
         const n = (i * 71 + layer * 23 + index * 17) % 43;
         const w = 9 + n % 12;
-        const y = 201 + 14 * layer - n - (index === 2 ? 14 : 0);
+        const y = 201 + 14 * layer - n - (index === 3 ? 14 : 0);
         const color = layer ? near : far;
         rect(color,x,y,w,245-y);
         rect(color,x+3,y-3,w-7,3);
@@ -61,6 +82,21 @@
       }
     }
     if (index === 1) {
+      rect("#3698b2",0,199,180,42);
+      rect("#abdfd9",0,199,180,2);
+      for (let i=0; i<66; i++) rect("#a9eddf99",i*41%180,203+i*7%33,3+i%8,1);
+      rect(road,0,231,180,2);
+      for (let x=3; x<180; x+=12) rect(road,x,232,2,9);
+      for (const [x,y] of [[3,174],[25,194],[158,185],[178,166]]) {
+        rect("#414955",x-2,y,5,241-y);
+        rect("#1c685d",x-16,y-9,32,20);
+        rect("#24876a",x-12,y-16,24,24);
+        rect("#52b569",x-16,y-9,23,11);
+        rect("#52b569",x-10,y-18,18,14);
+        rect("#9cd974",x-9,y-18,11,5);
+      }
+    }
+    if (index === 2) {
       rect("#d7827b",0,211,180,30);
       for (let x=0; x<180; x++) {
         const y = 202 - Math.round(42 * Math.pow(((x+49)%94-47)/47,2));
@@ -79,6 +115,9 @@
     return image;
   }
 
+  const FADE_MS = 1200;
+  let current = 0, previous = 0, changedAt = -Infinity;
+  let interrupted = null;
   const labels = [];
   let impact = null;
   const pref = Game.StatsSystem.read("mc.reduced");
@@ -89,30 +128,51 @@
       Game.StatsSystem.write("mc.reduced", on ? "1" : "0");
       document.documentElement.classList.toggle("less-fx", on);
     },
-    reset() { labels.length = 0; impact = null; },
+    reset() {
+      labels.length = 0;
+      impact = interrupted = null;
+      current = previous = changedAt = 0;
+    },
+    get stage() { return Game.config.stages[current]; },
+    setLevel(level) {
+      const next = Game.config.stages.indexOf(Game.config.stageAt(level));
+      if (next === current) return;
+      const now = Game.elapsedMs();
+      // 연속 레벨업 시 전환 도중의 화면에서 이어서 시작한다.
+      if (previous !== current && now - changedAt < FADE_MS) {
+        const frame = document.createElement("canvas");
+        frame.width = 180;
+        frame.height = 260;
+        this.background(frame.getContext("2d"), { clientWidth: 180, clientHeight: 260 });
+        interrupted = frame;
+      } else {
+        interrupted = null;
+      }
+      previous = current;
+      current = next;
+      changedAt = now;
+    },
     label(x, y, text, color) {
       if (labels.length >= 5) labels.shift();
       labels.push({ x, y, text, color, at: Game.elapsedMs() });
     },
     background(ctx, cvs) {
-      const now = Game.elapsedMs();
-      const stage = Game.config.stageAt(now);
-      const i = Game.config.stages.indexOf(stage);
-      const t = (now-stage.at)/1200;
+      const t = (Game.elapsedMs() - changedAt) / FADE_MS;
+      const i = current;
       ctx.save();
       const draw = (index, disk, alpha) => {
         ctx.globalAlpha = alpha;
-        ctx.drawImage(city(index, disk), 0, 0, cvs.clientWidth, cvs.clientHeight);
+        ctx.drawImage(index === previous && interrupted ? interrupted : city(index, disk), 0, 0, cvs.clientWidth, cvs.clientHeight);
       };
-      if (i > 0 && t < 1) {
+      if (previous !== current && t < 1) {
         // Fade the old sun out before showing the next sun or moon.
         const mix = t*t*(3-2*t);
         if (mix < 0.5) {
-          draw(i-1, true, 1);
-          draw(i-1, false, 2*mix);
+          draw(previous, true, 1);
+          draw(previous, false, 2*mix);
           draw(i, false, mix);
         } else {
-          draw(i-1, false, 1);
+          draw(previous, false, 1);
           draw(i, false, 0.5);
           draw(i, true, 2*mix-1);
         }
@@ -121,21 +181,23 @@
       }
       ctx.restore();
     },
-    stageName(ctx, now) {
-      const stage = Game.config.stageAt(now);
-      const ms = now-stage.at;
-      if (stage === Game.config.stages[0] || ms >= 1700) return;
+    stageName(ctx, now, world) {
+      const ms = now - changedAt;
+      if (ms < 0 || ms >= 1700) return;
+      const stage = this.stage;
+      const right = world.w - 7, top = world.h - 25;
       ctx.save();
       ctx.globalAlpha = Math.min(1,ms/240,(1700-ms)/450);
       ctx.font = "14px NeoDunggeunmo, monospace";
-      ctx.textAlign = "left";
+      ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#0b1e36df";
-      ctx.fillRect(6,496,Math.ceil(ctx.measureText(stage.name).width)+18,21);
+      const width = Math.ceil(ctx.measureText(stage.name).width) + 18;
+      ctx.fillRect(right-width,top,width,21);
       ctx.fillStyle = "#ffdc75";
-      ctx.fillRect(6,496,3,21);
+      ctx.fillRect(right-3,top,3,21);
       ctx.fillStyle = "#fff7e1";
-      ctx.fillText(stage.name,17,507);
+      ctx.fillText(stage.name,right-11,top+11);
       ctx.restore();
     },
     block(insurance) {
@@ -242,7 +304,7 @@
       }
       ctx.translate((w-world.w*s)/2,(h-world.h*s)/2);
       ctx.scale(s,s);
-      this.stageName(ctx, now);
+      this.stageName(ctx, now, world);
       ctx.textAlign = "center";
       ctx.font = "bold 15px NeoDunggeunmo, monospace";
       ctx.lineWidth = 4;

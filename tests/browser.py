@@ -262,12 +262,10 @@ def play(browser, url, mobile=False, blocked=False):
         page.keyboard.up("ArrowRight")
     assert page.evaluate("Game.Challenges.coffee")
     page.evaluate("Game.DebuffSystem.init()")
-    page.evaluate("""() => {
-        Game.config.stages[1].at = 0;
-        Game.config.stages[2].at = Infinity;
-    }""")
+    assert page.evaluate("Game.FX.stage.level === 1")
+    page.evaluate("Game.FX.setLevel(5)")
     page.wait_for_function("Game.Music.current === 'puzzle-room'")
-    page.evaluate("Game.config.stages[2].at = 0")
+    page.evaluate("Game.FX.setLevel(7)")
     page.wait_for_function("Game.Music.current === 'night-market'")
     page.evaluate("Game.ComboSystem.isFeverTime = true; Game.ComboSystem.feverTimeLeft = 7")
     page.wait_for_function("Game.Music.current === 'boss-rush'")
@@ -299,6 +297,24 @@ def play(browser, url, mobile=False, blocked=False):
     if not blocked:
         assert page.evaluate("JSON.parse(localStorage.getItem('mc.season')).rows[1].score === 89")
     print("PASS tax, debt, expense, protection, lethal hit and final score")
+    # A new run starts at level 1, even after ending in a different scene.
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    assert page.evaluate("Game.FX.stage.level === 1")
+    page.evaluate("""() => {
+        Game.ItemSystem.nextSpawnAt = Infinity;
+        Game.ComboSystem.isFeverTime = true;
+        Game.ComboSystem.feverTimeLeft = 60;
+    }""")
+    # Lower thresholds one at a time and trigger the real collision/level-up path.
+    for level, stage in enumerate([1, 3, 3, 5, 5, 7, 7, 7, 10], start=2):
+        page.evaluate("""level => {
+            Game.config.LEVEL_SCORE_THRESHOLDS[level - 1] = 1;
+            injectDrop("cash10");
+        }""", level)
+        page.wait_for_function("Game.ItemSystem.drops.length === 0")
+        assert page.evaluate("Game.FX.stage.level") == stage, level
+    print("PASS level-based scenery and restart")
     if not blocked:
         page.reload()
         page.click("#btn-start-prologue")
