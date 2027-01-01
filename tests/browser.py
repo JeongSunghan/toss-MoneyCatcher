@@ -204,11 +204,21 @@ def play(browser, url, mobile=False, blocked=False):
     page.evaluate('Game.BuffSystem.init(); injectDrop("buff_half")')
     page.wait_for_function("Game.Challenges.protected")
     assert page.evaluate("1100 < Game.BuffSystem.activeBuffs[0].endTime - Game.elapsedMs() && Game.BuffSystem.activeBuffs[0].endTime - Game.elapsedMs() <= 1500")
+    page.evaluate('injectDrop("tax"); injectDrop("buff_insurance")')
+    page.wait_for_function("Game.ItemSystem.drops.length === 0")
+    assert page.evaluate("Game.BuffSystem.hasBuff(Game.BUFFS.INSURANCE)")
+    assert "5" in page.inner_text("#hearts-count")
     page.evaluate('Game.BuffSystem.init(); effect(Game.DEBUFFS.REAL_ESTATE_BOOM, 960)')
     page.wait_for_function("Game.AgentSystem.agent.safeUntil > Game.elapsedMs()")
     page.evaluate('injectDrop("cash100",600)')
     page.wait_for_function("!Game.Challenges.protected")
     assert "4" in page.inner_text("#hearts-count")
+    page.evaluate("Game.DebuffSystem.init()")
+    for kind, lives in [("tax", 3), ("debt", 2), ("expense", 2)]:
+        page.evaluate("kind => injectDrop(kind)", kind)
+        page.wait_for_function("Game.ItemSystem.drops.length === 0")
+        assert str(lives) in page.inner_text("#hearts-count")
+    assert page.evaluate("Game.ComboSystem.comboCount === 0")
     page.evaluate('effect(Game.DEBUFFS.FIXED_EXPENSES, 500)')
     page.wait_for_function("Game.ItemSystem.drops.some(d => d.title === '유튜브')")
     page.evaluate('Game.ItemSystem.drops = []; Game.AgentSystem.agent.x=180; effect(Game.DEBUFFS.COFFEE_SHORTAGE,500)')
@@ -231,6 +241,9 @@ def play(browser, url, mobile=False, blocked=False):
     page.wait_for_function("Game.Music.current === 'night-market'")
     page.evaluate("Game.ComboSystem.isFeverTime = true; Game.ComboSystem.feverTimeLeft = 7")
     page.wait_for_function("Game.Music.current === 'boss-rush'")
+    page.evaluate('injectDrop("tax"); injectDrop("debt")')
+    page.wait_for_function("Game.ItemSystem.drops.length === 0")
+    assert "2" in page.inner_text("#hearts-count")
     print("Music PASS", "FLAC" if mobile else "OGG")
     if mobile:
         page.evaluate("""() => {
@@ -241,6 +254,21 @@ def play(browser, url, mobile=False, blocked=False):
     else:
         page.click("#btn-pause")
     assert page.evaluate("Game.paused() && !Game.gameOver()")
+    page.click("#btn-start")
+    page.wait_for_function("!Game.paused()")
+    page.evaluate("""() => {
+        Game.ComboSystem.isFeverTime = false;
+        Game.ComboSystem.feverTimeLeft = 0;
+        injectDrop("cash100");
+        injectDrop("tax");
+        injectDrop("tax");
+    }""")
+    page.wait_for_function("Game.gameOver()")
+    assert "0" in page.inner_text("#hearts-count")
+    # Initial 100 minus 3, 0, 4, 2, 2. No cash collected after a fatal tax.
+    if not blocked:
+        assert page.evaluate("JSON.parse(localStorage.getItem('mc.season')).rows[1].score === 89")
+    print("PASS tax, debt, expense, protection, lethal hit and final score")
     if not blocked:
         page.reload()
         assert "100" in page.inner_text("#hi")

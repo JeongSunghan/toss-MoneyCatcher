@@ -427,20 +427,15 @@
     
     if (isPenalty(type)) {
       if (Game.Challenges.protected || isFeverTime()) {
-        Game.FX.label(item.x, item.y, "무적", "#b6fff2");
+        Game.FX.block(false);
         return;
       }
       if (type !== ITEM.EXPENSE && BuffSystem.consume(BUFFS.INSURANCE)) {
-        Game.FX.label(item.x, item.y, "방어!", "#94fff0");
+        Game.FX.block(true);
         playSound("sfx-catch");
         return;
       }
-      if (ComboSystem?.comboCount > 0) {
-        resetCombo();
-        popBanner("콤보 초기화!");
-      }
-      
-      AgentSystem.react(true);
+      if (ComboSystem?.comboCount > 0) resetCombo();
       // 레벨별 퍼센트 차감 계산
       let percentDeduction = type === ITEM.EXPENSE ? 0.05 : 0;
       if (type === ITEM.TAX) {
@@ -457,28 +452,25 @@
         else percentDeduction = 0.10;                        // 10%
       }
       
-      // FEVER 타임: 세금/빚 차감 무시
-      let itemScore = 0;
-      if (!isFeverTime()) {
-        itemScore = Math.floor(score * percentDeduction);
-        if (type === ITEM.EXPENSE && score > 0) itemScore = Math.max(1, itemScore);
-        
-        // 금리 인상: 빚 아이템 차감 2배
-        if (type === ITEM.DEBT && hasDebuff(DEBUFFS.INTEREST_RATE_UP)) {
-          itemScore *= 2.0;
-        }
-        
-        // 관리자 모드: 점수 배수 적용
-        if (adminMode.enabled) {
-          itemScore *= adminMode.scoreMultiplier;
-        }
+      let itemScore = Math.floor(score * percentDeduction);
+      if (type === ITEM.EXPENSE && score > 0) itemScore = Math.max(1, itemScore);
+      if (type === ITEM.DEBT && hasDebuff(DEBUFFS.INTEREST_RATE_UP)) itemScore *= 2;
+      if (adminMode.enabled) itemScore *= adminMode.scoreMultiplier;
+      itemScore = Math.min(score, itemScore);
+      score -= itemScore;
+      const damagesLife = type === ITEM.TAX || type === ITEM.DEBT;
+      const amount = itemScore ? "-" + itemScore.toLocaleString("ko-KR") : "";
+      const damage = damagesLife && !(adminMode.enabled && adminMode.infiniteLives);
+      Game.FX.label(item.x, item.y, [damage && "♥ -1", amount].filter(Boolean).join("  ") || "차감 0", "#ffaaa2");
+      playSound("sfx-penalty", 1.0);
+      if (damage) {
+        // Settle score and combo before recording a lethal hit.
+        loseHeart(false);
+      } else {
+        AgentSystem.react(true);
+        vibrate(40);
+        shake(8, 200);
       }
-      
-      Game.FX.label(item.x, item.y, itemScore ? "-" + itemScore.toLocaleString("ko-KR") : "차감 0", "#ffaaa2");
-      score = Math.max(0, score - itemScore); // 점수는 0 이하로 내려가지 않음
-      vibrate(40);
-      shake(8, 200);
-      playSound("sfx-penalty", 1.0); // TAX/DEBT 수집 사운드 (볼륨 최대)
     } else {
       // + 아이템 수집
       if (ComboSystem?.incrementCombo) {
@@ -784,7 +776,7 @@
     }
   }
   
-  function loseHeart() {
+  function loseHeart(announce = true) {
     if (adminMode.enabled && adminMode.infiniteLives) return;
     if (isFeverTime()) return;
     if (hearts > 0) {
@@ -795,7 +787,7 @@
       shake(10, 250);
       if (hearts <= 0) {
         endGame();
-      } else {
+      } else if (announce) {
         popBanner(`생명 ${hearts}개 남음`);
       }
     }
@@ -847,10 +839,7 @@
     const dt = prev === null ? 0 : Math.max(0, Math.min(ts - prev, 100));
     prev = ts;
     if (phase === "playing") {
-      const stage = Game.config.stageAt(elapsed);
       elapsed += dt;
-      const current = Game.config.stageAt(elapsed);
-      if (stage !== current) popBanner(current.name + " 진입!", 1200);
       const deltaTime = dt / 1000;
       if (!getMeetingCallStopped()) {
         let speed = Game.Challenges.coffee ? 0.55 : 1;
@@ -1470,7 +1459,7 @@
       feverName.textContent = '🔥 FEVER 타임';
       const feverDesc = document.createElement('span');
       feverDesc.className = 'item-desc';
-      feverDesc.textContent = '25, 50, 75, 100 콤보 달성 시 발동. 모든 디버프 해제, 세금/빚 차감 무시, 현금 획득 2배';
+      feverDesc.textContent = '25, 50, 75, 100 콤보 달성 시 발동. 모든 디버프 해제, 세금/빚 피해 무시, 현금 획득 2배';
       feverDiv.appendChild(feverName);
       feverDiv.appendChild(feverDesc);
       tutorialBuffs.appendChild(feverDiv);

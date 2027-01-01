@@ -300,14 +300,13 @@
       const dw = 80 * s;
 
       ctx.save();
-      if (Game.Challenges.protected) {
-        ctx.strokeStyle = "#fff6a4";
-        ctx.lineWidth = 3*s;
-        ctx.beginPath();
-        ctx.ellipse(px,py-2*s,32*s,42*s,0,0,Math.PI*2);
-        ctx.stroke();
-        if (!Game.FX.reduced && Math.floor(now/110)%2) ctx.globalAlpha = 0.48;
-      }
+      ctx.save();
+      ctx.translate(px,py);
+      ctx.scale(s,s);
+      ctx.translate(-agent.x,-agent.y);
+      Game.FX.barrier(ctx, agent);
+      ctx.restore();
+      if (now < agent.safeUntil && !Game.FX.reduced && Math.floor(now/110)%2) ctx.globalAlpha = 0.48;
       const reaction = agent.reaction;
       if (reaction && !Game.FX.reduced) {
         const t = (now-reaction.at)/(reaction.hit ? 220 : 125);

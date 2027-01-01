@@ -8,8 +8,9 @@
   ];
   const backgrounds = new Map();
   // 저해상도 배경 레이어를 스테이지별로 한 번만 그린다.
-  function city(index) {
-    if (backgrounds.has(index)) return backgrounds.get(index);
+  function city(index, disk = true) {
+    const key = index * 2 + Number(disk);
+    if (backgrounds.has(key)) return backgrounds.get(key);
     const image = document.createElement("canvas");
     image.width = 180;
     image.height = 260;
@@ -26,7 +27,7 @@
     if (index === 2) {
       for (let i = 0; i < 46; i++) rect("#98cfea", i * 61 % 180, i * i * 19 % 160, 1, 1);
     }
-    const radius = [10, 19, 11][index];
+    const radius = disk ? [10, 19, 11][index] : -1;
     for (let i = -radius; i <= radius; i++) {
       const w = Math.round(Math.sqrt(radius ** 2 - i ** 2));
       rect(index === 2 ? "#e3f5ed" : "#fff1b3", [139, 54, 124][index]-w, [57, 154, 58][index]+i, w*2, 1);
@@ -74,11 +75,12 @@
     rect(light,0,241,180,1);
     rect("#ffffff30",0,244,180,3);
     for (let x=2; x<180; x+=16) rect("#ffffff60",x,253,8,1);
-    backgrounds.set(index, image);
+    backgrounds.set(key, image);
     return image;
   }
 
   const labels = [];
+  let impact = null;
   const pref = Game.StatsSystem.read("mc.reduced");
   Game.FX = {
     reduced: pref == null ? matchMedia("(prefers-reduced-motion: reduce)").matches : pref === "1",
@@ -87,15 +89,123 @@
       Game.StatsSystem.write("mc.reduced", on ? "1" : "0");
       document.documentElement.classList.toggle("less-fx", on);
     },
-    reset() { labels.length = 0; },
+    reset() { labels.length = 0; impact = null; },
     label(x, y, text, color) {
       if (labels.length >= 5) labels.shift();
       labels.push({ x, y, text, color, at: Game.elapsedMs() });
     },
     background(ctx, cvs) {
-      const stage = Game.config.stageAt(Game.elapsedMs());
+      const now = Game.elapsedMs();
+      const stage = Game.config.stageAt(now);
       const i = Game.config.stages.indexOf(stage);
-      ctx.drawImage(city(i), 0, 0, cvs.clientWidth, cvs.clientHeight);
+      const t = (now-stage.at)/1200;
+      ctx.save();
+      const draw = (index, disk, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(city(index, disk), 0, 0, cvs.clientWidth, cvs.clientHeight);
+      };
+      if (i > 0 && t < 1) {
+        // Fade the old sun out before showing the next sun or moon.
+        const mix = t*t*(3-2*t);
+        if (mix < 0.5) {
+          draw(i-1, true, 1);
+          draw(i-1, false, 2*mix);
+          draw(i, false, mix);
+        } else {
+          draw(i-1, false, 1);
+          draw(i, false, 0.5);
+          draw(i, true, 2*mix-1);
+        }
+      } else {
+        draw(i, true, 1);
+      }
+      ctx.restore();
+    },
+    stageName(ctx, now) {
+      const stage = Game.config.stageAt(now);
+      const ms = now-stage.at;
+      if (stage === Game.config.stages[0] || ms >= 1700) return;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1,ms/240,(1700-ms)/450);
+      ctx.font = "14px NeoDunggeunmo, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#0b1e36df";
+      ctx.fillRect(6,496,Math.ceil(ctx.measureText(stage.name).width)+18,21);
+      ctx.fillStyle = "#ffdc75";
+      ctx.fillRect(6,496,3,21);
+      ctx.fillStyle = "#fff7e1";
+      ctx.fillText(stage.name,17,507);
+      ctx.restore();
+    },
+    block(insurance) {
+      impact = { at:Game.elapsedMs(), insurance };
+    },
+    barrier(ctx, agent) {
+      const now = Game.elapsedMs();
+      const {LEAVE, HALF, INSURANCE} = Game.BUFFS;
+      const has = type => Game.BuffSystem.hasBuff(type);
+      const full = has(LEAVE), half = has(HALF), insured = has(INSURANCE);
+      const burst = impact ? (now-impact.at)/300 : 1;
+      if (!full && !half && !insured && burst >= 1) return;
+      const color = full ? "#ffdb53" : half ? "#79dfff" : "#52ffbe";
+      const phase = this.reduced ? 0 : now/1000;
+      ctx.save();
+      ctx.translate(Math.round(agent.x), Math.round(agent.y)-3);
+      if (full || half || insured) {
+        // A stepped dome for timed immunity and a pointed crest for single-use insurance.
+        const crest = !full && !half;
+        const edge = crest
+          ? [[0,-42],[10,-42],[10,-39],[20,-39],[20,-36],[32,-36],[32,10],[28,10],[28,20],[22,20],[22,27],[15,27],[15,34],[8,34],[8,39],[0,39]]
+          : [[0,-42],[14,-42],[14,-38],[22,-38],[22,-32],[28,-32],[28,-24],[33,-24],[33,-12],[36,-12],[36,12],[33,12],[33,24],[28,24],[28,32],[22,32],[22,38],[14,38],[14,42],[0,42]];
+        ctx.beginPath();
+        for (const [x,y] of edge) ctx.lineTo(x,y);
+        for (let i=edge.length-1;i>=0;i--) ctx.lineTo(-edge[i][0],edge[i][1]);
+        ctx.closePath();
+        ctx.fillStyle = color+"24";
+        ctx.fill();
+        ctx.strokeStyle = "#122845";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        const star = (x,y,bright) => {
+          ctx.fillStyle = bright ? "#fffbe1" : color;
+          ctx.fillRect(x-1,y-5,3,11);
+          ctx.fillRect(x-5,y-1,11,3);
+        };
+        if (!crest) {
+          const count = full ? 4 : 2;
+          for (let i=0;i<count;i++) {
+            const a = phase*2.4 + i*2*Math.PI/count;
+            star(Math.round(33*Math.cos(a)),Math.round(40*Math.sin(a)),i%2===0);
+          }
+        }
+        if (insured) {
+          // The insurance badge stays visible when a leave buff takes priority.
+          ctx.fillStyle = "#10394a";
+          ctx.fillRect(-9,-47,18,13);
+          ctx.fillRect(-6,-34,12,3);
+          ctx.fillRect(-3,-31,6,3);
+          ctx.fillStyle = "#52ffbe";
+          ctx.fillRect(-6,-44,12,8);
+          ctx.fillRect(-3,-36,6,3);
+          ctx.fillStyle = "#15544c";
+          ctx.fillRect(-1,-43,2,8);
+          ctx.fillRect(-4,-40,8,2);
+        }
+      }
+      if (burst < 1 && !this.reduced) {
+        ctx.globalAlpha = 1-burst;
+        ctx.fillStyle = impact.insurance ? "#52ffbe" : "#fff8bd";
+        for (let i=0;i<12;i++) {
+          const a = i*Math.PI/6;
+          ctx.fillRect(Math.round(Math.cos(a)*(31+burst*19))-2,
+            Math.round(Math.sin(a)*(36+burst*14))-2,4,4);
+        }
+      }
+      ctx.restore();
     },
     warning(ctx, world, d) {
       const s = world.scale;
@@ -132,11 +242,7 @@
       }
       ctx.translate((w-world.w*s)/2,(h-world.h*s)/2);
       ctx.scale(s,s);
-      if (Game.BuffSystem.hasBuff(Game.BUFFS.INSURANCE)) {
-        ctx.strokeStyle = "#66ffdf";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(agent.x-24,agent.y-41,48,76);
-      }
+      this.stageName(ctx, now);
       ctx.textAlign = "center";
       ctx.font = "bold 15px NeoDunggeunmo, monospace";
       ctx.lineWidth = 4;
@@ -147,7 +253,8 @@
         const l = labels[i];
         const age = (now-l.at)/540;
         if (age >= 1) { labels.splice(i,1); continue; }
-        const x = Math.min(309,Math.max(51,l.x));
+        const margin = Math.max(51, ctx.measureText(l.text).width/2+5);
+        const x = Math.min(world.w-margin,Math.max(margin,l.x));
         let y = Math.min(l.y-23,405) - (this.reduced ? 0 : Math.round(age*30));
         for (const pos of occupied) {
           if (Math.abs(x-pos.x) < 92 && Math.abs(y-pos.y) < 20) y = pos.y-20;
