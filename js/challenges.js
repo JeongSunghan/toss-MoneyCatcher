@@ -11,8 +11,7 @@
 
   Game.Challenges = {
     get coffee() {
-      const t = age(D.COFFEE_SHORTAGE);
-      return t < 0 ? 0 : t < 4000 ? 1 : 2;
+      return !!active(D.COFFEE_SHORTAGE);
     },
     get protected() {
       return Game.BuffSystem.hasBuff(Game.BUFFS.LEAVE) ||
@@ -102,15 +101,6 @@
       ctx.restore();
     },
     finishFrame(ctx,w,h) {
-      const coffee = this.coffee;
-      if (coffee) {
-        ctx.fillStyle = "#33243b";
-        ctx.fillRect(w/2-58,8,116,23);
-        ctx.fillStyle = "#ffe687";
-        ctx.textAlign = "center";
-        ctx.font = "14px NeoDunggeunmo, monospace";
-        ctx.fillText(coffee === 1 ? "감속 → 반전 예정" : "← 좌우 반전 →",w/2,24);
-      }
       const k = this.eyelids;
       if (!k) return;
       ctx.fillStyle = "#000";

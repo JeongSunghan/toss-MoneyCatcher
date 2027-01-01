@@ -110,7 +110,6 @@
     elHi = $("hi"),
     elHeartsCount = $("hearts-count"),
     elDebuffText = $("debuff-text"),
-    elDebuffDesc = $("debuff-desc"),
     elDebuffTimer = $("debuff-timer"),
     elDebuffNext = $("debuff-next"),
     buffsDisplay = $("buffs-display");
@@ -385,14 +384,12 @@
     if (type === ITEM.BUFF_LEAVE || type === ITEM.BUFF_HALF) {
       const full = type === ITEM.BUFF_LEAVE;
       BuffSystem.activateBuff(full ? BUFFS.LEAVE : BUFFS.HALF, full ? 3000 : 1500);
-      popBanner(full ? "연차 · 3초 무적" : "반차 · 1.5초 무적", 900);
       playSound("sfx-catch");
       return;
     }
     // 버프 아이템 처리
     if (type === ITEM.BUFF_INSURANCE) {
       BuffSystem.activateBuff(BUFFS.INSURANCE, 8000);
-      popBanner("안심 보험 · 8초 안에 세금이나 빚 1회 방어", 1400);
       playSound("sfx-catch");
       return;
     }
@@ -402,18 +399,15 @@
       if (hearts < maxHearts) {
         hearts = Math.min(maxHearts, hearts + 2);
         updateHearts();
-        popBanner("🏃 조기퇴근! 생명력 회복!", 2000);
       } else if (hearts === maxHearts) {
         hearts = Math.min(maxHearts + 1, hearts + 1); // 보너스 목숨 +1
         updateHearts();
-        popBanner("🏃 조기퇴근! 보너스 목숨 +1!", 2000);
       }
       playSound("sfx-catch", 1.0);
       return;
     } else if (type === ITEM.BUFF_STOCK_BOOM) {
       if (BuffSystem) {
         BuffSystem.activateBuff(BUFFS.STOCK_BOOM, 3500); // 3.5초
-        popBanner("📈 미국 주식 떡상! 5만원권 폭풍!", 2000);
         playSound("sfx-catch", 1.0);
         
         // 화면에 떨어지고 있는 모든 현금 아이템을 5만원으로 변경
@@ -629,7 +623,7 @@
     
     // FEVER 타임 중에는 디버프 팝업 표시 안 함
     if (!isFeverTime()) {
-      popBanner(`${debuffInfo.name} 발생!\n${debuffInfo.desc}`, 4000, 1);
+      popBanner(debuffInfo.name, 1000, 1);
     }
   }
   
@@ -654,7 +648,6 @@
     if (UISystem?.updateDebuffUI) {
       UISystem.updateDebuffUI({
         elDebuffText,
-        elDebuffDesc,
         elDebuffTimer,
         elDebuffNext,
         levelIndex,
@@ -669,8 +662,6 @@
       // FEVER 타임 중에는 "FEVER 적용중" 표시
       if (isFeverTime()) {
         elDebuffText.textContent = "FEVER 적용중";
-        elDebuffDesc.textContent = "모든 디버프가 일시 중지됩니다";
-        elDebuffDesc.hidden = false;
         elDebuffTimer.hidden = true;
         elDebuffNext.hidden = true;
         
@@ -694,8 +685,6 @@
             ? `${debuffInfo.name} 외 ${currentDebuffs.length - 1}개`
             : debuffInfo.name;
           elDebuffText.textContent = debuffText;
-          elDebuffDesc.textContent = debuffInfo.desc;
-          elDebuffDesc.hidden = false;
           elDebuffTimer.textContent = `남은 시간: ${remainingSeconds}초`;
           elDebuffTimer.hidden = false;
           elDebuffNext.hidden = true;
@@ -707,7 +696,6 @@
         }
       } else {
         elDebuffText.textContent = "대기 중";
-        elDebuffDesc.hidden = true;
         elDebuffTimer.hidden = true;
         
         // 모바일 헤드바 디버프 업데이트
@@ -777,38 +765,17 @@
     updateBuffsUI();
   }
   
+  const buffNames = {
+    [BUFFS.INSURANCE]: "보험", [BUFFS.LEAVE]: "연차",
+    [BUFFS.HALF]: "반차", [BUFFS.STOCK_BOOM]: "떡상",
+  };
   function updateBuffsUI() {
-    if (!buffsDisplay || !BuffSystem) return;
-    
-    const now = elapsed;
-    const activeBuffs = BuffSystem.activeBuffs || [];
-    
-    // 시간 제한 버프들만 필터링
-    const timeBuffs = activeBuffs.filter(b => b.endTime > now);
-    
-    // 모든 버프 제거
-    buffsDisplay.innerHTML = '';
-    
-    // 시간 제한 버프들 표시
-    timeBuffs.forEach(buff => {
-      const remaining = Math.max(0, buff.endTime - now);
-      const seconds = Math.ceil(remaining / 1000);
-      
-      const buffDiv = document.createElement('div');
-      buffDiv.className = 'buff-item';
-      
-      let icon = '';
-      if (buff.type === BUFFS.INSURANCE) icon = "보험";
-      if (buff.type === BUFFS.EARLY_LEAVE) icon = '🏃';
-      else if (buff.type === BUFFS.LEAVE) icon = "연차";
-      else if (buff.type === BUFFS.HALF) icon = "반차";
-      else if (buff.type === BUFFS.STOCK_BOOM) icon = '📈';
-      
-      buffDiv.innerHTML = `<span class="buff-icon">${icon}</span><span class="buff-time">${seconds}초</span>`;
-      buffsDisplay.appendChild(buffDiv);
-    });
+    const label = BuffSystem.activeBuffs.filter(b => b.endTime > elapsed)
+      .map(b => buffNames[b.type] + " " + Math.ceil((b.endTime-elapsed)/1000) + "초")
+      .join(" · ");
+    if (buffsDisplay.textContent !== label) buffsDisplay.textContent = label;
   }
-  
+
   function updateHearts() {
     if (UISystem?.updateHearts) {
       UISystem.updateHearts({ elHeartsCount, hearts });
@@ -886,7 +853,7 @@
       if (stage !== current) popBanner(current.name + " 진입!", 1200);
       const deltaTime = dt / 1000;
       if (!getMeetingCallStopped()) {
-        let speed = Game.Challenges.coffee === 1 ? 0.55 : 1;
+        let speed = Game.Challenges.coffee ? 0.55 : 1;
         if (isFeverTime()) speed *= 1.15;
         AgentSystem.updatePosition(InputSystem, world, speed, dt);
       }
@@ -1065,7 +1032,6 @@
     banner.hidden = true;
     
     elDebuffText.textContent = "대기 중";
-    elDebuffDesc.hidden = true;
     elDebuffTimer.hidden = true;
     elDebuffNext.hidden = false;
     
@@ -1711,12 +1677,36 @@
   elLevel.textContent = `LV ${LV[levelIndex]?.id || levelIndex + 1}`;
   elHi.textContent = highScore;
   elDebuffText.textContent = "대기 중";
-  elDebuffDesc.hidden = true;
   elDebuffTimer.hidden = true;
   elDebuffNext.textContent = "다음: LV 2부터";
   elDebuffNext.hidden = false;
   updateHearts();
   
+  // Start as soon as the artwork and type are ready. Never block play on a failed asset.
+  async function prepareTitle() {
+    const progress = $("boot-progress");
+    const scene = new Image();
+    scene.src = "assets/han-river.webp";
+    const tasks = [
+      scene.decode?.(),
+      document.fonts?.load("32px NeoDunggeunmo", "머니 캐쳐"),
+      new Promise(resolve => requestAnimationFrame(resolve)),
+    ];
+    let done = 0;
+    const ready = Promise.allSettled(tasks.map(task => Promise.resolve(task).finally(() => {
+      progress.value = Math.max(progress.value, ++done);
+    })));
+    let timer;
+    const limit = new Promise(resolve => { timer = setTimeout(resolve, 3000); });
+    await Promise.race([ready, limit]);
+    clearTimeout(timer);
+    progress.value = tasks.length;
+    $("boot-status").hidden = true;
+    btnStartPrologue.hidden = false;
+    prologueOverlay.setAttribute("aria-busy", "false");
+  }
+  prepareTitle();
+
   // 프롤로그 화면 표시 (초기 화면)
   if (prologueOverlay) {
     prologueOverlay.hidden = false;

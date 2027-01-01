@@ -66,7 +66,7 @@ body {
   justify-content: center;
   align-items: center;
   padding: clamp(8px, 2vw, 12px);
-  background: linear-gradient(180deg, #87CEEB 0%, #5C94FC 100%);
+  background: linear-gradient(#091c3655,#091c3630), var(--city);
   flex: 1;
   min-height: 0;
   overflow-x: auto;
@@ -178,40 +178,17 @@ canvas {
 /* 버프 표시 (게임 내부) */
 .buffs-display {
   position: absolute;
-  left: clamp(6px, 1.5vw, 10px);
-  top: clamp(50px, 12vw, 60px);
-  display: flex;
-  flex-direction: column;
-  gap: clamp(4px, 1vw, 6px);
+  left: 9px;
+  top: 54px;
   z-index: 10;
-  max-width: 120px;
+  font-size: clamp(11px, 3vw, 13px);
+  background: #10233ee0;
+  color: #aaffdd;
+  padding: 4px 7px;
+  border-radius: 4px;
+  max-width: 94%;
 }
-.buff-item {
-  background: rgba(255, 215, 0, 0.9);
-  border: clamp(1.5px, 0.6vw, 2px) solid #5C4632;
-  border-radius: clamp(4px, 1vw, 6px);
-  padding: clamp(4px, 1vw, 6px) clamp(6px, 1.5vw, 8px);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-  border-style: ridge;
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  gap: clamp(4px, 1vw, 6px);
-  min-width: 80px;
-}
-.buff-icon {
-  font-size: clamp(14px, 3.5vw, 18px);
-  line-height: 1;
-}
-.buff-time {
-  font-size: clamp(9px, 2.2vw, 12px);
-  color: #000000;
-  text-shadow: 0.5px 0.5px 0px rgba(255, 255, 255, 0.5);
-  font-weight: bold;
-  font-family: "NeoDunggeunmo", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  line-height: 1;
-  white-space: nowrap;
-}
+.buffs-display:empty { display: none; }
 .combo-label {
   font-size: clamp(8px, 2.5vw, 12px);
   color: #FFFFFF;
@@ -324,43 +301,71 @@ button[hidden] {
   backdrop-filter: blur(2px);
   z-index: 100;
 }
+:root {
+  --city: #173757 url("assets/han-river.webp") center bottom / cover no-repeat;
+}
 .prologue-overlay {
-  background: rgba(0, 0, 0, 1); /* 완전히 검은색 배경 */
-  z-index: 150; /* 다른 오버레이보다 위에 표시 */
+  position: fixed;
+  z-index: 150;
+  overflow-y: auto;
+  background: linear-gradient(#071c3422 20%,#10254544 60%,#08153211), var(--city);
+  backdrop-filter: none;
 }
-.prologue-panel {
-  max-width: 90%;
-  min-width: 300px;
-}
-.prologue-content {
-  margin: clamp(12px, 3vw, 16px) 0;
-}
-.prologue-title {
-  margin: clamp(8px, 2vw, 12px) 0;
-  margin-bottom: clamp(16px, 4vw, 20px);
-  font-size: clamp(18px, 4.5vw, 24px);
-  color: #FFE66D;
-  text-shadow: 2px 2px 0px #000000, 4px 4px 0px rgba(0, 0, 0, 0.3);
-}
-.prologue-divider {
-  font-size: clamp(10px, 2.5vw, 12px);
-  color: #FFE66D;
-  text-shadow: 1px 1px 0px #000000;
-  margin: clamp(8px, 2vw, 10px) 0;
+.title-screen {
   text-align: center;
-  letter-spacing: clamp(1px, 0.3vw, 2px);
+  padding: 22px 8px 12svh;
+  text-shadow: 0 2px #0b1d39;
+  color: #fff8df;
 }
-.prologue-text {
-  text-align: center;
-  margin: clamp(16px, 4vw, 24px) 0;
+.title-coin {
+  margin: 0 auto 18px;
+  width: 46px;
+  height: 46px;
+  line-height: 38px;
+  font-size: 29px;
+  background: #ffcf48;
+  color: #a45019;
+  border: 4px solid #fff3a1;
+  text-shadow: 0 2px #fff9a8;
+  box-shadow: inset 0 -4px #f99a26, 0 4px #98421d, 0 0 0 4px #13284a;
+  border-radius: 50%;
+  animation: coin-bob 1.7s ease-in-out infinite;
 }
-.prologue-text p {
-  font-size: clamp(12px, 3vw, 16px);
-  color: #FFFFFF;
-  text-shadow: 1px 1px 0px #000000;
-  line-height: 1.8;
-  margin: clamp(4px, 1vw, 6px) 0;
-  word-break: keep-all;
+@keyframes coin-bob { 50% { transform: translateY(-6px); } }
+.less-fx .title-coin { animation: none; }
+.title-en { font-size: clamp(13px, 3vw, 19px); letter-spacing: .24em; color: #fff2b5; }
+#prologue-title {
+  margin: 6px 0 16px;
+  font-size: clamp(44px, 14vw, 100px);
+  line-height: 1.13;
+  text-shadow: 0 .07em #15274c, .045em .1em #102042;
+}
+#prologue-title span { color: #ffda62; }
+.title-screen p {
+  font-size: clamp(14px, 3.6vw, 20px);
+  text-shadow: 1px 2px 1px #102447, 0 0 5px #102447;
+  margin: 0 0 26px;
+}
+.boot-actions { min-height: 60px; display: grid; place-items: center; }
+#boot-progress { width: 190px; height: 14px; accent-color: #ffda62; }
+#btn-start-prologue {
+  min-width: 190px;
+  padding: 13px 26px;
+  background: #ffda62;
+  color: #162949;
+  border: 3px solid #142646;
+  border-radius: 7px;
+  box-shadow: inset 0 4px #fff39e, 0 5px #142646;
+  text-shadow: none;
+  font-size: 20px;
+}
+@media (max-height: 430px) {
+  .title-screen { padding: 14px 4px; }
+  #prologue-title { font-size: 42px; }
+  .title-coin { display: none; }
+}
+@media (max-aspect-ratio: 3/4) {
+  .prologue-overlay { background-position: 16% bottom; }
 }
 .overlay[hidden] {
   display: none !important;
@@ -1292,9 +1297,6 @@ button, .link {
 .overlay .panel h2 {
   font-size: clamp(16px, 4vw, 22px);
 }
-.overlay .panel .prologue-text p {
-  font-size: clamp(13px, 3vw, 16px);
-}
 .tutorial-pages {
   overflow-y: auto;
 }
@@ -1381,7 +1383,7 @@ button, .link {
   #hub { padding: 10px; }
 }
 .less-fx .score-animate, .less-fx .combo-pulse, .less-fx .combo-mult,
-.less-fx .heart-icon, .less-fx .level-up-flash, .less-fx .buff-item {
+.less-fx .heart-icon, .less-fx .level-up-flash {
   animation: none !important;
   transition: none !important;
 }

@@ -21,7 +21,7 @@
     LIQUIDITY_CRISIS: "liquidity_crisis",        // + 아이템 출현 빈도 50% 감소
     OVERTIME_MODE: "overtime_mode",      // 눈이 감겼다가 다시 열림
     MEETING_CALL: "meeting_call",       // 3초마다 0.5초 정지
-    COFFEE_SHORTAGE: "coffee_shortage",  // 4초 감속 후 6초 좌우 반전
+    COFFEE_SHORTAGE: "coffee_shortage",  // 4초간 이동 속도 45% 감소
     PANIC_SELL: "panic_sell",            // 아이템 낙하 속도 2배
     SALARY_FREEZE: "salary_freeze",      // 연봉동결: 모든 금액이 10000원으로 변경
     FOMO_SYNDROME: "fomo_syndrome",      // 세금과 빚이 잠깐씩 정체를 드러냄
@@ -42,7 +42,7 @@
     [Game.DEBUFFS.LIQUIDITY_CRISIS]: { duration: 15000, name: "💧 유동성 위기", desc: "+ 아이템 출현 50% 감소" },
     [Game.DEBUFFS.OVERTIME_MODE]: { duration: 10000, name: "🌙 야근 모드", desc: "눈이 감겼다가 다시 열림" },
     [Game.DEBUFFS.MEETING_CALL]: { duration: 12000, name: "📞 회의 소환", desc: "3초마다 0.5초 정지" },
-    [Game.DEBUFFS.COFFEE_SHORTAGE]: { duration: 10000, name: "☕ 카페인 부족", desc: "4초 감속 후 6초 좌우 반전" },
+    [Game.DEBUFFS.COFFEE_SHORTAGE]: { duration: 4000, name: "☕ 카페인 부족", desc: "4초간 이동 속도 45% 감소" },
     [Game.DEBUFFS.PANIC_SELL]: { duration: 8000, name: "😱 패닉셀", desc: "낙하 속도 2배" },
     [Game.DEBUFFS.SALARY_FREEZE]: { duration: 10000, name: "❄️ 연봉동결", desc: "금액 증가 X (차감은 그대로)" },
     [Game.DEBUFFS.FOMO_SYNDROME]: { duration: 12000, name: "🤯 FOMO 증후군", desc: "세금과 빚이 잠깐씩 정체를 드러냄" },

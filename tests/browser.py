@@ -41,6 +41,11 @@ def play(browser, url, mobile=False, blocked=False):
     page.goto(url)
     page.set_default_timeout(7000)
     assert page.evaluate("Game.Music.current === null")
+    page.wait_for_selector("#btn-start-prologue")
+    assert page.evaluate("""() => document.querySelector('#boot-status').hidden &&
+        document.querySelector('#boot-progress').value === 3 &&
+        getComputedStyle(document.querySelector('#prologue-overlay')).backgroundImage.includes('han-river.webp')""")
+    assert page.locator("#btn-start-prologue").bounding_box()["y"] < page.viewport_size["height"]-40
     page.click("#btn-start-prologue")
     page.wait_for_function("Game.Music.current === 'title-screen'")
     page.click("#btn-mute")
@@ -188,6 +193,8 @@ def play(browser, url, mobile=False, blocked=False):
     }""")
     page.wait_for_function("Game.Challenges.protected")
     assert page.evaluate("Game.BuffSystem.activeBuffs[0].endTime - Game.elapsedMs() > 2600")
+    assert page.inner_text("#buffs-display") == "연차 3초"
+    assert page.locator("#banner").is_hidden()
     page.evaluate('injectDrop("cash100")')
     page.wait_for_function("Game.ComboSystem.comboCount === 1")
     page.evaluate('injectDrop("expense"); injectDrop("debt"); injectDrop("cash100",600)')
@@ -204,15 +211,16 @@ def play(browser, url, mobile=False, blocked=False):
     assert "4" in page.inner_text("#hearts-count")
     page.evaluate('effect(Game.DEBUFFS.FIXED_EXPENSES, 500)')
     page.wait_for_function("Game.ItemSystem.drops.some(d => d.title === '유튜브')")
-    page.evaluate('Game.ItemSystem.drops = []; effect(Game.DEBUFFS.COFFEE_SHORTAGE,4500)')
+    page.evaluate('Game.ItemSystem.drops = []; Game.AgentSystem.agent.x=180; effect(Game.DEBUFFS.COFFEE_SHORTAGE,500)')
     if mobile:
         box = page.locator("#game").bounding_box()
         page.touchscreen.tap(box["x"]+15, box["y"]+box["height"]/2)
-        assert page.evaluate("Game.AgentSystem.agent.x === 322")
+        page.wait_for_function("Game.AgentSystem.agent.x < 100")
     else:
         page.keyboard.down("ArrowRight")
-        page.wait_for_function("Game.AgentSystem.agent.x < 65")
+        page.wait_for_function("Game.AgentSystem.agent.x > 250")
         page.keyboard.up("ArrowRight")
+    assert page.evaluate("Game.Challenges.coffee")
     page.evaluate("Game.DebuffSystem.init()")
     page.evaluate("""() => {
         Game.config.stages[1].at = 0;

@@ -47,11 +47,11 @@
         this.mouseTargetX = this.clientToWorldX(e.clientX, cvs, world);
         const a = Game.AgentSystem.agent;
         if (a.push) return;
-        if (Game.Challenges.coffee === 1) {
+        if (Game.Challenges.coffee) {
           this.tapTarget = this.mouseTargetX;
           return;
         }
-        const x = Game.Challenges.coffee === 2 ? world.w-this.mouseTargetX : this.mouseTargetX;
+        const x = this.mouseTargetX;
         if (x !== a.x) {
           a.face = Math.sign(x-a.x);
           a.runningUntil = Game.elapsedMs()+125;

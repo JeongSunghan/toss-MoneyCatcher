@@ -238,7 +238,6 @@
     updateDebuffUI(state) {
       const {
         elDebuffText,
-        elDebuffDesc,
         elDebuffTimer,
         elDebuffNext,
         levelIndex,
@@ -255,10 +254,6 @@
       // FEVER 타임 중에는 "FEVER 적용중" 표시
       if (isFeverTime && typeof isFeverTime === 'function' && isFeverTime()) {
         elDebuffText.textContent = "FEVER 적용중";
-        if (elDebuffDesc) {
-          elDebuffDesc.textContent = "모든 디버프가 일시 중지됩니다";
-          elDebuffDesc.hidden = false;
-        }
         if (elDebuffTimer) elDebuffTimer.hidden = true;
         if (elDebuffNext) elDebuffNext.hidden = true;
         return;
@@ -278,10 +273,6 @@
           elDebuffText.textContent = currentDebuffs.length > 1 
             ? `${debuffInfo.name} 외 ${currentDebuffs.length - 1}개`
             : debuffInfo.name;
-          if (elDebuffDesc) {
-            elDebuffDesc.textContent = debuffInfo.desc;
-            elDebuffDesc.hidden = false;
-          }
           if (elDebuffTimer) {
             elDebuffTimer.textContent = `남은 시간: ${remainingSeconds}초`;
             elDebuffTimer.hidden = false;
@@ -291,7 +282,6 @@
       } else {
         // 디버프가 없을 때
         elDebuffText.textContent = "대기 중";
-        if (elDebuffDesc) elDebuffDesc.hidden = true;
         if (elDebuffTimer) elDebuffTimer.hidden = true;
         
         // 다음 디버프 예상 시간 표시

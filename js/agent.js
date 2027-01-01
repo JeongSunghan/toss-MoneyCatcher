@@ -34,8 +34,7 @@
       const frames = dt * 60 / 1000;
       const now = Game.elapsedMs();
       const coffee = Game.Challenges.coffee;
-      const reverse = coffee === 2;
-      if (coffee !== 1) input.tapTarget = null;
+      if (!coffee) input.tapTarget = null;
       const target = input.mouseTargetX ?? input.tapTarget;
       const step = Game.config.KEYBOARD_SPEED * multiplier * dt / 1000;
       if (agent.push) {
@@ -44,12 +43,12 @@
         agent.x = from+(to-from)*(1-(1-t)**3);
         if (t === 1) agent.push = null;
       } else if (target != null) {
-        const dx = (reverse ? world.w-target : target) - agent.x;
-        agent.x += coffee === 1 ? Math.sign(dx)*Math.min(step,Math.abs(dx)) :
+        const dx = target - agent.x;
+        agent.x += coffee ? Math.sign(dx)*Math.min(step,Math.abs(dx)) :
           dx*(1-Math.pow(0.15,frames*multiplier));
         if (Math.abs(dx) <= step) input.tapTarget = null;
       } else {
-        agent.x += input.direction()*(reverse ? -1 : 1)*step;
+        agent.x += input.direction()*step;
       }
       agent.x = Math.max(agent.w / 2, Math.min(world.w - agent.w / 2, agent.x));
       agent.vx = dt > 0 ? (agent.x - before) / frames : 0;
