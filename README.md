@@ -1,6 +1,6 @@
 # 머니 캐쳐 (Money Catcher)
 
-[웹에서 플레이하기](https://toss-money-catcher.vercel.app/) · [버그 신고 및 피드백](https://github.com/JeongSunghan/toss-MoneyCatcher/issues/new)
+[웹에서 플레이하기](https://toss-money-catcher.vercel.app/) · [버그 신고 및 피드백](https://github.com/JeongSunghan/toss-MoneyCatcher/issues/new) · [버전별 백업 및 복구](docs/versions.md)
 
 2025년 토스 HTML5 with.넵튠 공모전 연습으로 시작한 픽셀 아케이드 게임입니다. 떨어지는 돈을 모으고 세금과 빚을 피하며 최고 금액에 도전하세요.
 
