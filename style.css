@@ -1387,3 +1387,105 @@ button, .link {
   animation: none !important;
   transition: none !important;
 }
+
+/* 월급날 아침 */
+#story {
+  --paper: #ffeabc;
+  --edge: #577ba0;
+  color: #fff6dc;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  width: min(92vw, 580px, calc((100dvh - 260px) * 4 / 3));
+  min-width: min(92vw, 290px);
+  max-height: 96dvh;
+  overscroll-behavior: contain;
+  font-family: inherit;
+}
+#story::backdrop {
+  background: linear-gradient(#04172fcd, #07182dec), var(--city);
+}
+.story-shell { padding: 5px 5px 10px; }
+#story header, #story footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#story header { margin-bottom: 10px; }
+#story footer { margin-top: 16px; }
+#story-title {
+  margin: 0;
+  font-size: clamp(17px,4vw,23px);
+  color: #ffda69;
+  text-shadow: 2px 2px #091325;
+}
+#story button {
+  font-size: 16px;
+  border: 2px solid var(--edge);
+  background: #162c48;
+  color: white;
+  font-weight: 400;
+  border-radius: 5px;
+  padding: 8px 16px;
+}
+#story button:disabled { opacity: .44; cursor: default; }
+#story #story-next {
+  background: #ffda69;
+  border-color: #fff2b7;
+  color: #142644;
+  text-shadow: none;
+  box-shadow: 0 4px #a5662c;
+  min-width: 116px;
+}
+.story-card {
+  background: #10253f;
+  border: 3px solid var(--paper);
+  box-shadow: 0 5px #061326;
+}
+#story #story-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: var(--city);
+}
+#story-art img {
+  position: absolute;
+  inset: -1% auto auto -1%;
+  width: 204%;
+  max-width: none;
+  height: 204%;
+  pointer-events: none;
+}
+.story-copy {
+  border-top: 3px solid var(--paper);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: clamp(12px,3vw,20px);
+}
+#story-count {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #ffda69;
+  white-space: nowrap;
+}
+#story-line {
+  margin: 0;
+  font-size: clamp(14px, 3.85vw, 20px);
+  line-height: 1.55;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  #story { width: min(94vw, 760px); }
+  .story-card { display: flex; align-items: center; }
+  #story #story-art { width: min(45%, calc((100dvh - 162px) * 4 / 3)); flex-shrink: 0; }
+  .story-copy { display: block; border: 0; padding: 10px; }
+  #story-line { font-size: 15px; }
+}

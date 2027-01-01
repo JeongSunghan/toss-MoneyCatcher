@@ -1280,36 +1280,71 @@
     e.preventDefault();
   });
 
-  if (btnStartPrologue) {
-    btnStartPrologue.addEventListener("click", () => {
-      if (!muted) Game.Sound.unlock();
-      menuMusic = "title-screen";
-      updateMusic();
-
-      if (prologueOverlay) {
-        prologueOverlay.style.transition = "opacity 0.5s ease-out";
-        prologueOverlay.style.opacity = "0";
-
-        setTimeout(() => {
-          if (prologueOverlay) {
-            prologueOverlay.hidden = true;
-            prologueOverlay.style.display = "none";
-          }
-          if (overlay) {
-            overlay.hidden = false;
-            overlay.style.display = "grid";
-            overlay.style.opacity = "1"; // 즉시 표시
-
-            // 버튼에 포커스
-            if (btnStart) {
-              setTimeout(() => btnStart.focus(), 100);
-            }
-          }
-        }, 500);
-      }
-    });
+  // The four frames share one sheet so advancing never needs another request.
+  const story = $("story");
+  const art = $("story-art");
+  const sheet = art.querySelector("img");
+  const back = $("story-back");
+  const next = $("story-next");
+  const frames = [
+    ["출근길 지하철에서 입금 알림을 보는 직장인", "띵동! 월급이 들어왔다.\n오늘은 택시 타고 퇴근해야지."],
+    ["텅 빈 지갑에서 나방이 날아간다", "월세, 카드값, 통신비…\n월급이 나보다 먼저 퇴근했다."],
+    ["한강 위로 동전과 지폐가 쏟아진다", "그런데 역을 나서자…\n하늘에서 돈이 쏟아졌다!"],
+    ["빨간 고지서를 피하며 금화를 잡는 직장인", "세금이랑 빚까지 따라왔잖아?!\n좋아, 돈만 골라 잡는 거야!"],
+  ];
+  let frame = 0;
+  function showFrame(index) {
+    frame = index;
+    const last = frame === frames.length - 1;
+    const [scene, line] = frames[frame];
+    sheet.style.transform = "translate(" + (frame % 2 ? "-50%" : "0") + "," +
+      (frame >= 2 ? "-50%" : "0") + ")";
+    $("story-count").textContent = (frame + 1) + " / " + frames.length;
+    $("story-line").textContent = line;
+    next.textContent = last ? "메인으로 ›" : "다음 ›";
+    art.setAttribute("aria-label", scene + " · " + (last ? "메인으로" : "다음 컷"));
+    back.disabled = frame === 0;
+    if (back.disabled) next.focus({preventScroll:true});
   }
-  
+  function finishStory() {
+    if (!story.open) return;
+    story.close();
+    overlay.hidden = false;
+    overlay.style.display = "grid";
+    btnStart.focus({preventScroll:true});
+  }
+  function advance() {
+    if (frame === frames.length - 1) finishStory();
+    else showFrame(frame + 1);
+  }
+  next.onclick = art.onclick = advance;
+  back.onclick = () => { if (frame > 0) showFrame(frame-1); };
+  $("story-skip").onclick = finishStory;
+  story.addEventListener("cancel", e => {
+    e.preventDefault();
+    finishStory();
+  });
+  story.addEventListener("keydown", e => {
+    if (e.repeat || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key === "ArrowLeft") back.click();
+    else advance();
+  });
+  const hideMissingArt = () => { art.hidden = true; };
+  sheet.addEventListener("error", hideMissingArt);
+  if (sheet.complete && !sheet.naturalWidth) hideMissingArt();
+
+  btnStartPrologue.addEventListener("click", () => {
+    if (story.open || prologueOverlay.hidden) return;
+    if (!muted) Game.Sound.unlock();
+    menuMusic = "title-screen";
+    updateMusic();
+    prologueOverlay.hidden = true;
+    prologueOverlay.style.display = "none";
+    story.showModal();
+    showFrame(0);
+  });
+
   const countdownEl = document.getElementById("countdown");
   
   let countdownTimer;

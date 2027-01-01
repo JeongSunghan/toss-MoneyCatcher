@@ -47,6 +47,36 @@ def play(browser, url, mobile=False, blocked=False):
         getComputedStyle(document.querySelector('#prologue-overlay')).backgroundImage.includes('han-river.webp')""")
     assert page.locator("#btn-start-prologue").bounding_box()["y"] < page.viewport_size["height"]-40
     page.click("#btn-start-prologue")
+    page.wait_for_selector("#story[open]")
+    page.wait_for_function("document.querySelector('#story-art img').naturalWidth > 0")
+    assert page.inner_text("#story-count") == "1 / 4"
+    assert page.locator("#overlay").is_hidden()
+    assert page.locator("#story-back").is_disabled()
+    skip = page.locator("#story-skip").bounding_box()
+    art = page.locator("#story-art").bounding_box()
+    assert 0 <= skip["y"] < art["y"]
+    for selector in ["#story-skip", "#story-next", "#story-back"]:
+        box = page.locator(selector).bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
+        assert box["y"] + box["height"] <= page.viewport_size["height"]
+    if mobile:
+        page.tap("#story-art")
+        assert "먼저 퇴근" in page.inner_text("#story-line")
+        page.tap("#story-skip")
+    else:
+        page.keyboard.press("ArrowRight")
+        assert page.inner_text("#story-count") == "2 / 4"
+        page.click("#story-back")
+        assert page.inner_text("#story-count") == "1 / 4"
+        for i in range(2,5):
+            page.click("#story-next")
+            assert page.inner_text("#story-count") == f"{i} / 4"
+        assert "메인으로" in page.inner_text("#story-next")
+        page.click("#story-next")
+    page.wait_for_selector("#overlay")
+    assert page.locator("#story").is_hidden()
+    assert page.evaluate("Game.paused() && Game.elapsedMs() === 0 && !Game.isCountdownActive()")
+    print("PASS comic", "mobile skip" if mobile else "desktop full story")
     page.wait_for_function("Game.Music.current === 'title-screen'")
     page.click("#btn-mute")
     assert page.evaluate("Game.Music.current === null")
@@ -271,6 +301,10 @@ def play(browser, url, mobile=False, blocked=False):
     print("PASS tax, debt, expense, protection, lethal hit and final score")
     if not blocked:
         page.reload()
+        page.click("#btn-start-prologue")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#overlay")
+        assert page.locator("#story").is_hidden()
         assert "100" in page.inner_text("#hi")
         assert page.evaluate("Game.Hub.cat && Game.Hub.suit === 'mint'")
         assert page.evaluate("JSON.parse(localStorage.getItem('mc.season')).rows[0].score === 100")

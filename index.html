@@ -51,7 +51,7 @@
     }
   </style>
   <link rel="preload" as="image" href="assets/han-river.webp" />
-  <link rel="stylesheet" href="style.css?v=1.2.3" />
+  <link rel="stylesheet" href="style.css?v=1.2.4" />
 </head>
 <body>
   <header class="topbar" role="banner">
@@ -250,6 +250,28 @@
     </div>
   </main>
 
+  <dialog id="story" aria-labelledby="story-title">
+    <div class="story-shell">
+      <header>
+        <h2 id="story-title">월급날 아침</h2>
+        <button id="story-skip" aria-label="Skip · 프롤로그 건너뛰기">Skip »</button>
+      </header>
+      <div class="story-card">
+        <button id="story-art" aria-label="다음 컷" tabindex="-1">
+          <img src="assets/payday.webp" fetchpriority="low" alt="" draggable="false" />
+        </button>
+        <div class="story-copy" aria-live="polite" aria-atomic="true">
+          <span id="story-count"></span>
+          <p id="story-line"></p>
+        </div>
+      </div>
+      <footer>
+        <button id="story-back">‹ 이전</button>
+        <button id="story-next" autofocus>다음 ›</button>
+      </footer>
+    </div>
+  </dialog>
+
   <dialog id="hub" aria-labelledby="hub-title">
     <header><h2 id="hub-title">머니 캐쳐</h2><button id="close-hub" class="ghost">닫기</button></header>
     <nav class="hub-nav" aria-label="기록과 설정">
@@ -263,26 +285,26 @@
   </dialog>
 
   <!-- 모듈 스크립트 (의존성 순서대로 로드) -->
-  <script src="js/config.js?v=1.2.3" defer></script>
-  <script src="js/debuffs.js?v=1.2.3" defer></script>
-  <script src="js/buffs.js?v=1.2.3" defer></script>
-  <script src="js/challenges.js?v=1.2.3" defer></script>
-  <script src="js/items.js?v=1.2.3" defer></script>
-  <script src="js/combo.js?v=1.2.3" defer></script>
-  <script src="js/agent.js?v=1.2.3" defer></script>
-  <script src="js/input.js?v=1.2.3" defer></script>
-  <script src="js/render.js?v=1.2.3" defer></script>
-  <script src="js/ui.js?v=1.2.3" defer></script>
-  <script src="js/sound.js?v=1.2.3" defer></script>
-  <script src="js/music.js?v=1.2.3" defer></script>
-  <script src="js/stats.js?v=1.2.3" defer></script>
+  <script src="js/config.js?v=1.2.4" defer></script>
+  <script src="js/debuffs.js?v=1.2.4" defer></script>
+  <script src="js/buffs.js?v=1.2.4" defer></script>
+  <script src="js/challenges.js?v=1.2.4" defer></script>
+  <script src="js/items.js?v=1.2.4" defer></script>
+  <script src="js/combo.js?v=1.2.4" defer></script>
+  <script src="js/agent.js?v=1.2.4" defer></script>
+  <script src="js/input.js?v=1.2.4" defer></script>
+  <script src="js/render.js?v=1.2.4" defer></script>
+  <script src="js/ui.js?v=1.2.4" defer></script>
+  <script src="js/sound.js?v=1.2.4" defer></script>
+  <script src="js/music.js?v=1.2.4" defer></script>
+  <script src="js/stats.js?v=1.2.4" defer></script>
 
-  <script src="js/calendar.js?v=1.2.3" defer></script>
-  <script src="js/weekly.js?v=1.2.3" defer></script>
-  <script src="js/fx.js?v=1.2.3" defer></script>
-  <script src="js/hub.js?v=1.2.3" defer></script>
+  <script src="js/calendar.js?v=1.2.4" defer></script>
+  <script src="js/weekly.js?v=1.2.4" defer></script>
+  <script src="js/fx.js?v=1.2.4" defer></script>
+  <script src="js/hub.js?v=1.2.4" defer></script>
 
   <!-- 메인 게임 스크립트 -->
-  <script src="game.js?v=1.2.3" defer></script>
+  <script src="game.js?v=1.2.4" defer></script>
 </body>
 </html>
