@@ -165,6 +165,7 @@
       }
       $("close-hub").onclick = () => dialog.close();
     },
+    get view() { return tab; },
     get cat() { return data.cat; },
     get suit() { return data.suit; },
     start() { Game.Weekly.start(); },

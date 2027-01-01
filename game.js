@@ -201,6 +201,16 @@
 
   let phase = "menu"; // menu → countdown → playing ⇄ paused → over
   let muted = false;
+  let menuMusic = null;
+  const stageMusic = ["overworld-trail", "puzzle-room", "night-market"];
+  function updateMusic() {
+    if (phase === "playing") {
+      const stage = Game.config.stages.indexOf(Game.config.stageAt(elapsed));
+      Game.Music.select(isFeverTime() ? "boss-rush" : stageMusic[stage]);
+    } else if (phase === "menu" || phase === "over") {
+      Game.Music.select($("hub").open && Game.Hub.view === "look" ? "village-shop" : menuMusic);
+    }
+  }
   let levelIndex = 0;
   let score = 0;
   let hearts = MAX_HEARTS;
@@ -1005,6 +1015,7 @@
     RenderSystem.render(ctx, cvs, world, {
       drops: getDrops(), particles: getParticles(), AgentSystem
     });
+    updateMusic();
     if (phase === "playing") updateHud();
     
     // 콤보 리셋 처리
@@ -1065,6 +1076,8 @@
   function resumeGame() {
     prev = null;
     phase = "playing";
+    updateMusic();
+    Game.Music.setPaused(false);
     InputSystem.init();
     hideOverlay();
     cvs.focus({ preventScroll: true });
@@ -1137,6 +1150,7 @@
     const survivalTime = elapsed / 1000;
     const finalMaxCombo = Math.max(maxComboReached, getComboCount() || 0);
     const isNewRecord = score > highScore;
+    menuMusic = isNewRecord ? "victory-lap" : "cave-echo";
     const previous = { ...playerStats.achievements };
     const saved = Game.StatsSystem.recordGame(playerStats, {
       score, maxCombo: finalMaxCombo, level: levelIndex + 1,
@@ -1290,6 +1304,7 @@
   function pauseGame() {
     if (phase !== "playing") return;
     phase = "paused";
+    Game.Music.setPaused(true);
     world.shakeT = 0;
     lockTouchScroll(false);
     InputSystem.init();
@@ -1312,6 +1327,9 @@
 
   if (btnStartPrologue) {
     btnStartPrologue.addEventListener("click", () => {
+      if (!muted) Game.Sound.unlock();
+      menuMusic = "title-screen";
+      updateMusic();
 
       if (prologueOverlay) {
         prologueOverlay.style.transition = "opacity 0.5s ease-out";
@@ -1345,6 +1363,10 @@
     if (overlay.hidden || !tutorialOverlay.hidden || document.hidden || !["menu", "paused", "over"].includes(phase)) return;
     if (!muted) Game.Sound.unlock();
     countdownOrigin = phase;
+    if (phase !== "paused") {
+      Game.Music.select(null);
+      Game.Music.prepare(stageMusic[0]);
+    }
     phase = "countdown";
     lockTouchScroll(true);
     hideOverlay();
@@ -1635,6 +1657,7 @@
     btnMute.textContent = muted ? "🔇" : "🔊";
     
     Game.Sound.setMuted(muted);
+    Game.Music.setMuted(muted);
   });
 
   btnShare.addEventListener("click", async () => {

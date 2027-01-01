@@ -27,14 +27,32 @@ def play(browser, url, mobile=False, blocked=False):
             localStorage.setItem('mc.highscore','NaN');
         }""")
 
+    # Force the fallback decoder on the mobile pass. Track start offsets without
+    # sending audio to a physical device.
+    page.add_init_script("""window.musicStarts = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function(...args) {
+            if (this.loop) window.musicStarts.push(args[1] || 0);
+            return start.apply(this,args);
+        };
+    """)
+    if mobile:
+        page.route("**/*.ogg", lambda route: route.fulfill(status=200,body="unsupported"))
     page.goto(url)
     page.set_default_timeout(7000)
+    assert page.evaluate("Game.Music.current === null")
     page.click("#btn-start-prologue")
+    page.wait_for_function("Game.Music.current === 'title-screen'")
+    page.click("#btn-mute")
+    assert page.evaluate("Game.Music.current === null")
+    page.click("#btn-mute")
+    page.wait_for_function("Game.Music.current === 'title-screen'")
     page.click('#overlay [data-view="daily"]')
     assert page.locator("#hub progress").count() == 3
     page.click('#hub [data-view="badges"]')
     assert page.locator("#hub .entry").count() == 14
     page.click('#hub [data-view="look"]')
+    page.wait_for_function("Game.Music.current === 'village-shop'")
     page.click('#hub button:has-text("고양이 대리")')
     page.click('#hub button:has-text("민트")')
     assert page.evaluate("Game.Hub.cat && Game.Hub.suit === 'mint'")
@@ -42,6 +60,7 @@ def play(browser, url, mobile=False, blocked=False):
         page.click('#hub button:has-text("효과 줄이기")')
         assert page.evaluate("Game.FX.reduced")
     page.click("#close-hub")
+    page.wait_for_function("Game.Music.current === 'title-screen'")
     page.click("#btn-tutorial")
     page.click("#btn-tutorial-next")
     page.click("#btn-close-tutorial")
@@ -51,6 +70,8 @@ def play(browser, url, mobile=False, blocked=False):
         assert page.evaluate("Game.isCountdownActive()")
     page.wait_for_function("!Game.paused()")
     assert page.evaluate("Game.elapsedMs() < 500 && Game.ItemSystem.spawned === 0")
+    page.wait_for_function("Game.Music.current === 'overworld-trail'")
+    assert page.evaluate("window.musicStarts.at(-1) === 0")
     box = page.locator("#game").bounding_box()
     assert box["y"] + box["height"] <= page.viewport_size["height"] + 1
     if mobile:
@@ -116,12 +137,15 @@ def play(browser, url, mobile=False, blocked=False):
     page.wait_for_selector("#overlay", timeout=1500)
     assert page.evaluate("Game.paused() && !Game.gameOver() && Game.BuffSystem.stockBoomActive")
     assert page.evaluate("!document.documentElement.classList.contains('touch-play')")
+    assert page.evaluate("Game.Music.current === null")
     paused_at = page.evaluate("Game.elapsedMs()")
     page.click("#btn-start")
     page.wait_for_function("!Game.paused()")
     assert paused_at <= page.evaluate("Game.elapsedMs()") < paused_at + 500
     assert page.evaluate("Game.BuffSystem.stockBoomActive")
     assert page.evaluate("Game.DebuffSystem.activeDebuffs.length === 1")
+    page.wait_for_function("Game.Music.current === 'overworld-trail'")
+    assert page.evaluate("window.musicStarts.at(-1) > 0")
     page.evaluate("""() => {
         Game.ItemSystem.drops = Array.from({length: 6}, () => ({
             x: 180, y: 600, vy: 0, r: 18, alive: true, type: 'cash10'
@@ -137,6 +161,7 @@ def play(browser, url, mobile=False, blocked=False):
             resolve(world.shakeT <= Game.elapsedMs());
         };
     })""")
+    page.wait_for_function("Game.Music.current === 'victory-lap'")
     result = page.inner_text("#ov-stats")
     assert "생존 시간" in result and "총 플레이: 1게임" in result, result
     page.click('#overlay [data-view="local"]')
@@ -189,6 +214,16 @@ def play(browser, url, mobile=False, blocked=False):
         page.wait_for_function("Game.AgentSystem.agent.x < 65")
         page.keyboard.up("ArrowRight")
     page.evaluate("Game.DebuffSystem.init()")
+    page.evaluate("""() => {
+        Game.config.stages[1].at = 0;
+        Game.config.stages[2].at = Infinity;
+    }""")
+    page.wait_for_function("Game.Music.current === 'puzzle-room'")
+    page.evaluate("Game.config.stages[2].at = 0")
+    page.wait_for_function("Game.Music.current === 'night-market'")
+    page.evaluate("Game.ComboSystem.isFeverTime = true; Game.ComboSystem.feverTimeLeft = 7")
+    page.wait_for_function("Game.Music.current === 'boss-rush'")
+    print("Music PASS", "FLAC" if mobile else "OGG")
     if mobile:
         page.evaluate("""() => {
             Object.defineProperty(document, 'hidden', {configurable: true, value: true});

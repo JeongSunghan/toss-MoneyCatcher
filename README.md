@@ -51,8 +51,21 @@ python3 tests/browser.py
 | 캐릭터, 하트 | 저장소의 Canvas 캐릭터와 인라인 SVG 하트로 렌더링합니다. |
 | 동전, 지폐, 세금, 빚 | [Canvas 픽셀 그래픽](js/render.js)으로 직접 그립니다. 기존 화폐 PNG와 공유 카드 v1은 배포에서 제외합니다. |
 | 공유 카드 | 게임의 캐릭터 렌더러, 새 화폐 렌더러 및 Neo둥근모를 사용했습니다. |
-| 효과음 | [js/sound.js](js/sound.js)에서 Web Audio로 직접 합성합니다. 배경 음악은 재생하지 않습니다. |
+| 효과음 | [js/sound.js](js/sound.js)에서 Web Audio로 직접 합성합니다. |
 | 기존 MP3와 미사용 이미지 | 원본 출처와 재배포 조건이 확인되지 않아 [.vercelignore](.vercelignore)로 배포에서 제외합니다. 공개 GitHub 저장소와 기존 배포본에는 원본이 남아 있습니다. 다른 호스팅에 올릴 때도 같은 제외 규칙을 적용하세요. |
+
+## v1.2.1 배경 음악
+
+[Byte Lanterns Chiptune Loops](https://sheetwise.itch.io/byte-lanterns-chiptune-loops) by Sheetwise Studio · [CC0 1.0](assets/bgm/LICENSE.txt) · [제작자 문서](assets/bgm/README.txt)
+
+| 상황 | 트랙 |
+| --- | --- |
+| 프롤로그 확인 후 메뉴 / 꾸미기 | Title Screen / Village Shop |
+| 출근길 / 노을 대교 / 심야 금융가 | Overworld Trail / Puzzle Room / Night Market |
+| FEVER | Boss Rush |
+| 일반 결과 / 신기록 | Cave Echo / Victory Lap |
+
+[음악 재생 모듈](js/music.js)은 해당 화면의 곡만 불러옵니다. 원본 OGG를 디코딩하지 못하면 같은 곡을 22.05 kHz 모노로 변환한 FLAC을 사용합니다. 음소거 버튼은 효과음과 음악을 함께 제어합니다. 일시정지 중에는 음악도 멈추며 이어하기 카운트다운 후 같은 위치에서 재개합니다. 기존 출처 미확인 음원은 계속 배포에서 제외합니다.
 
 ## v1.2 디버프와 캐릭터
 
