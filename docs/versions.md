@@ -13,6 +13,7 @@
 | [backup/v1.2.3](https://github.com/JeongSunghan/toss-MoneyCatcher/tree/backup/v1.2.3) | [b95bc906](https://github.com/JeongSunghan/toss-MoneyCatcher/commit/b95bc9060fb137532e868759cd45b892bf4f2d06) | 보호막과 배경 전환 개선, 세금·빚 피격 시 하트 차감 |
 | [backup/v1.2.4](https://github.com/JeongSunghan/toss-MoneyCatcher/tree/backup/v1.2.4) | [65efa246](https://github.com/JeongSunghan/toss-MoneyCatcher/commit/65efa246c504a79c44964f1fa5e44271ad2a41ae) | 월급날 아침 4컷 프롤로그 |
 | [backup/v1.2.5](https://github.com/JeongSunghan/toss-MoneyCatcher/tree/backup/v1.2.5) | [d8eca924](https://github.com/JeongSunghan/toss-MoneyCatcher/commit/d8eca92449f345cdbe936412d26ef6975dcda9b8) | 레벨별 배경과 오른쪽 하단 지명 표시 |
+| [backup/v1.2.6](https://github.com/JeongSunghan/toss-MoneyCatcher/tree/backup/v1.2.6) | [5a0e6beb](https://github.com/JeongSunghan/toss-MoneyCatcher/commit/5a0e6beb6af7ded7e85d63844d362141c1d04526) | 조기퇴근 등장 레벨 제한, 튜토리얼 아이콘 |
 
 ## 이전 버전 확인
 
@@ -29,11 +30,11 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 ## 다음 버전 보관
 
-작업 브랜치의 변경을 커밋하고 푸시한 뒤 테스트가 통과한 커밋에서 새 백업 브랜치를 만듭니다. 다음은 v1.2.6를 보관할 때 사용하는 예시입니다.
+작업 브랜치의 변경을 커밋하고 푸시한 뒤 테스트가 통과한 커밋에서 새 백업 브랜치를 만듭니다. 다음은 v1.2.7을 보관할 때 사용하는 예시입니다.
 
 ```sh
-git push origin HEAD:refs/heads/backup/v1.2.6
-git ls-remote origin refs/heads/backup/v1.2.6
+git push origin HEAD:refs/heads/backup/v1.2.7
+git ls-remote origin refs/heads/backup/v1.2.7
 ```
 
 기존 백업에는 강제 푸시하지 않습니다. 이 저장소의 백업 브랜치에는 브라우저 기록, Redis 데이터, Vercel 환경 변수는 포함되지 않습니다. 저장소 자체의 삭제에 대비하려면 별도 위치에도 백업해야 합니다.
