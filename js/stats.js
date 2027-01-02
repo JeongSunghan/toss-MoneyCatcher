@@ -50,9 +50,11 @@
           cash10000: 0,
           cash50000: 0,
           earlyLeave: 0,
+          insurance: 0,
           goldbar: 0,
           fever: 0,
-          magnet: 0,
+          leave: 0, half: 0, expense: 0,
+          magnet: 0, // 이전 버전 수집 이력
           overtime: 0,
           stockBoom: 0,
           shield: 0,
@@ -119,6 +121,7 @@
       const legacy = Number(this.read("mc.highscore"));
       stats.bestScore = Math.max(stats.bestScore, counter(legacy) ? legacy : 0,
         ...stats.recentGames.map(game => game.score));
+      this.checkAchievements(stats);
       return stats;
     },
 
@@ -170,7 +173,7 @@
       }
 
       // 업적 체크
-      this.checkAchievements(stats, gameData);
+      this.checkAchievements(stats);
 
       // 저장
       return this.save(stats);
@@ -179,80 +182,29 @@
     /**
      * 업적 달성 체크
      */
-    checkAchievements(stats, gameData) {
-      const { score, maxCombo, level, survivalTime } = gameData;
-      const ach = stats.achievements;
-      const newAchievements = [];
+    milestones: [
+      { id: "firstGame", name: "첫 걸음", desc: "첫 게임 플레이", field: "totalGames", goal: 1 },
+      { id: "score100k", name: "월급쟁이", desc: "10만원 달성", field: "bestScore", goal: 100000 },
+      { id: "score1m", name: "백만장자", desc: "100만원 달성", field: "bestScore", goal: 1000000 },
+      { id: "score10m", name: "재벌", desc: "1000만원 달성", field: "bestScore", goal: 10000000 },
+      { id: "combo50", name: "콤보 마스터", desc: "50 콤보 달성", field: "bestCombo", goal: 50 },
+      { id: "combo100", name: "콤보 신", desc: "100 콤보 달성", field: "bestCombo", goal: 100 },
+      { id: "level5", name: "중급자", desc: "레벨 5 달성", field: "bestLevel", goal: 5 },
+      { id: "level10", name: "고수", desc: "레벨 10 달성", field: "bestLevel", goal: 10 },
+      { id: "survival60s", name: "생존자", desc: "60초 생존", field: "longestSurvival", goal: 60 },
+      { id: "survival120s", name: "버티기 마스터", desc: "120초 생존", field: "longestSurvival", goal: 120 },
+      { id: "survival300s", name: "불사조", desc: "300초 생존", field: "longestSurvival", goal: 300 },
+      { id: "games10", name: "열정가", desc: "10게임 플레이", field: "totalGames", goal: 10 },
+      { id: "games50", name: "중독자", desc: "50게임 플레이", field: "totalGames", goal: 50 },
+      { id: "games100", name: "레전드", desc: "100게임 플레이", field: "totalGames", goal: 100 },
+    ],
 
-      // 첫 게임
-      if (!ach.firstGame && stats.totalGames >= 1) {
-        ach.firstGame = true;
-        newAchievements.push({ id: 'firstGame', name: '첫 걸음', desc: '첫 게임 플레이' });
-      }
-
-      // 점수 업적
-      if (!ach.score100k && score >= 100000) {
-        ach.score100k = true;
-        newAchievements.push({ id: 'score100k', name: '월급쟁이', desc: '10만원 달성' });
-      }
-      if (!ach.score1m && score >= 1000000) {
-        ach.score1m = true;
-        newAchievements.push({ id: 'score1m', name: '백만장자', desc: '100만원 달성' });
-      }
-      if (!ach.score10m && score >= 10000000) {
-        ach.score10m = true;
-        newAchievements.push({ id: 'score10m', name: '재벌', desc: '1000만원 달성' });
-      }
-
-      // 콤보 업적
-      if (!ach.combo50 && maxCombo >= 50) {
-        ach.combo50 = true;
-        newAchievements.push({ id: 'combo50', name: '콤보 마스터', desc: '50 콤보 달성' });
-      }
-      if (!ach.combo100 && maxCombo >= 100) {
-        ach.combo100 = true;
-        newAchievements.push({ id: 'combo100', name: '콤보 신', desc: '100 콤보 달성' });
-      }
-
-      // 레벨 업적
-      if (!ach.level5 && level >= 5) {
-        ach.level5 = true;
-        newAchievements.push({ id: 'level5', name: '중급자', desc: '레벨 5 달성' });
-      }
-      if (!ach.level10 && level >= 10) {
-        ach.level10 = true;
-        newAchievements.push({ id: 'level10', name: '고수', desc: '레벨 10 달성' });
-      }
-
-      // 생존 시간 업적
-      if (!ach.survival60s && survivalTime >= 60) {
-        ach.survival60s = true;
-        newAchievements.push({ id: 'survival60s', name: '생존자', desc: '60초 생존' });
-      }
-      if (!ach.survival120s && survivalTime >= 120) {
-        ach.survival120s = true;
-        newAchievements.push({ id: 'survival120s', name: '버티기 마스터', desc: '120초 생존' });
-      }
-      if (!ach.survival300s && survivalTime >= 300) {
-        ach.survival300s = true;
-        newAchievements.push({ id: 'survival300s', name: '불사조', desc: '300초 생존' });
-      }
-
-      // 플레이 횟수 업적
-      if (!ach.games10 && stats.totalGames >= 10) {
-        ach.games10 = true;
-        newAchievements.push({ id: 'games10', name: '열정가', desc: '10게임 플레이' });
-      }
-      if (!ach.games50 && stats.totalGames >= 50) {
-        ach.games50 = true;
-        newAchievements.push({ id: 'games50', name: '중독자', desc: '50게임 플레이' });
-      }
-      if (!ach.games100 && stats.totalGames >= 100) {
-        ach.games100 = true;
-        newAchievements.push({ id: 'games100', name: '레전드', desc: '100게임 플레이' });
-      }
-
-      return newAchievements;
+    checkAchievements(stats) {
+      return this.milestones.filter(({ id, field, goal }) => {
+        if (stats.achievements[id] || stats[field] < goal) return false;
+        stats.achievements[id] = true;
+        return true;
+      });
     },
 
     /**

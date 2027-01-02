@@ -17,6 +17,8 @@
     WORLD_HEIGHT: 520,       // 게임 월드 높이
     KEYBOARD_SPEED: 380,      // 초당 월드 이동 거리
     STOCK_INTERVAL: 500,      // 추가 지폐 생성 간격 (ms)
+    BUFF_MIN_LEVEL: 3,
+    EARLY_LEAVE_MAX_LEVEL: 7,
     INTRO_DROPS: 3,           // 첫 세 번은 현금만 생성
     MAX_LEVEL: 10,           // 최대 레벨
     LEVEL_SCORE_INTERVAL: 15000, // 레벨업에 필요한 금액 간격 (기본값, 폴백용)
@@ -89,6 +91,26 @@
       debt: 0,           // 빚 (퍼센트 차감으로 처리)
     },
     
+    stages: [
+      { level: 1, name: "출근길", music: "overworld-trail" },
+      { level: 3, name: "한강 공원", music: "overworld-trail" },
+      { level: 5, name: "노을 대교", music: "puzzle-room" },
+      { level: 7, name: "심야 금융가", music: "night-market" },
+      { level: 10, name: "황금 새벽", music: "night-market" },
+    ],
+    stageAt(level) {
+      return this.stages.reduce((stage, next) => level >= next.level ? next : stage);
+    },
+    // 배경 전환과 별개로 생존 시간에 따라 낙하 및 생성 속도를 높인다.
+    paceAt(ms) {
+      return ms >= 70000 ? 1.10 : ms >= 30000 ? 1.05 : 1;
+    },
+    spawnDelay(level, elapsed, count, rush) {
+      if (count < this.INTRO_DROPS) return 850;
+      const interval = level === 1 ? 770 : Game.LEVELS[level - 1].spawn;
+      return Math.max(340, interval / this.paceAt(elapsed) * (rush ? 0.88 : 1));
+    },
+
     // 아이템별 색상
     COLOR: {
       cash10: "#D4AF37",     // 금색
@@ -103,7 +125,8 @@
       debt: "#8B6F47",      // 갈색
       // 버프 아이템 색상
       buff_golden_time: "#FFD700",    // 골든타임: 금색
-      buff_magnet: "#4ECDC4",         // 자석: 청록색
+      buff_insurance: "#26BBA8",
+      buff_leave: "#63f4be", buff_half: "#9ae7ff", expense: "#ff634e",
       buff_stock_boom: "#FF1493",     // 미국 주식 떡상: 핑크
     },
     
@@ -121,7 +144,8 @@
       debt: "DEBT",
       // 버프 아이템 라벨
       buff_golden_time: "🏃",  // 조기퇴근
-      buff_magnet: "🧲",
+      buff_insurance: "보호",
+      buff_leave: "연차", buff_half: "반차",
       buff_stock_boom: "📈",
     },
     
@@ -193,7 +217,10 @@
     DEBT: "debt",
     // 버프 아이템
     BUFF_GOLDEN_TIME: "buff_golden_time",      // 골든타임
-    BUFF_MAGNET: "buff_magnet",                // 자석
+    BUFF_INSURANCE: "buff_insurance",
+    BUFF_LEAVE: "buff_leave",
+    BUFF_HALF: "buff_half",
+    EXPENSE: "expense",
     BUFF_STOCK_BOOM: "buff_stock_boom",        // 미국 주식 떡상
   };
   
